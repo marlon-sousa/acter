@@ -27,7 +27,6 @@ lane's next step.
 
 **Lane 1: UI and testing infrastructure**
 
-- 13.5. **Open** — The first Enter after a window opens does not always press the focused control. Entry: [13.5-first-enter-after-window-opens-misses-the-focus.md](roadmap/13.5-first-enter-after-window-opens-misses-the-focus.md). Spec: none yet.
 - 14. **Open** — A4, completion path. Entry: [14-a4-completion-path.md](roadmap/14-a4-completion-path.md). Spec: none yet.
 - 15. **Open** — A5.3 and onward: iteration entries appear here as NVDA findings arrive. Spec: none yet.
 - 49. **Open** — A new menu action compiles and does nothing. Entry: [49-a-new-menu-action-compiles-and-does-nothing.md](roadmap/49-a-new-menu-action-compiles-and-does-nothing.md). Spec: none yet.
@@ -90,7 +89,7 @@ lane's next step.
 - 13.2. **Closed by 13.4 (A10)** — an empty results buffer reads as a bare letter. Entry: [13.2-empty-results-buffer-reads-as-a-bare-letter.md](roadmap/13.2-empty-results-buffer-reads-as-a-bare-letter.md).
 - 13.3. **Done** — the far end a connection reached is spoken, every time. Spec: [13.3-the-connection-sentence-is-heard.md](specs/13.3-the-connection-sentence-is-heard.md)
 - 13.4. **Done** — A10, the window has two faces, and the connected one is the terminal window. Spec: [a10-the-window-has-two-faces.md](specs/a10-the-window-has-two-faces.md)
-- 13.5. **Open** — The first Enter after a window opens does not always press the focused control. Entry: [13.5-first-enter-after-window-opens-misses-the-focus.md](roadmap/13.5-first-enter-after-window-opens-misses-the-focus.md). Spec: none yet.
+- 13.5. **Closed 2026-12-06** — the first Enter after a window opens does not always press the focused control, because NVDA's say-all on page load moves its cursor; a known issue, recorded in [DESIGN.md](DESIGN.md).
 - 13.6. **Done** — A11, PowerShell is one kind and its editions are its variants. Spec: [a11-powershell-is-one-kind.md](specs/a11-powershell-is-one-kind.md)
 - 13.7. **Done** — A13, what a session can tell you, and where that is explained. Spec: [a13-what-a-session-can-tell-you-and-where-that-is-explained.md](specs/a13-what-a-session-can-tell-you-and-where-that-is-explained.md)
 - 13.8. **Done** — B9.5 rewrote the connection sentence into A13's register. Spec: [b9.5-the-session-is-set-up-after-it-is-established.md](specs/b9.5-the-session-is-set-up-after-it-is-established.md)

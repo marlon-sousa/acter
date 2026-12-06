@@ -678,6 +678,35 @@ menu, which is a route to describe rather than a thing to do — and describing 
 this product exists to stop doing. One control, under focus, and Enter connects. The menu
 item stays, because a menu is where a user looks for a command they already know.
 
+**The first Enter after the window opens belongs to NVDA, and Acter leaves it there —
+Decided 2026-12-06.** With NVDA's "Automatic say all on page load" on, which is its
+default, the first Enter can miss the Connect button, and the cause is the reader's own
+design rather than anything in the window. Measured that day with NVDA 2026.3.2 through the
+screen-readers bridge, `expert` persona, against the release build of main at 7320456:
+
+- Focus reaches Connect and stays there; NVDA reports the button focused.
+- When NVDA first builds its browse-mode view of the page, it reads the page aloud from its
+  cursor to the end, and the reading carries the cursor with it. Started at Connect, the
+  reading ends on the status bar, the last line of the page. Started at the top, because
+  NVDA built its view before focus arrived, a focus arriving during the reading stops it
+  on Connect.
+- Enter in browse mode acts on that cursor, not on the focus. On the status bar it clicks
+  the status text, which does nothing.
+- With the say-all setting off, the cursor stays on Connect and the first Enter presses it,
+  every time.
+
+Nothing the page can observe marks the moment. Page listeners for focus, selection,
+scroll, click and keys heard nothing while NVDA's cursor moved, and NVDA's rule to wait
+for a busy page is off by default. The one change that worked was a page with nothing
+after Connect: no status bar while the window is unconnected. That was measured
+reliable in five runs and refused, because the status bar belongs at the end of the
+window whenever the window is showing.
+
+So this is a known issue rather than a defect, and it is written where a tester will
+read it: any focus change puts NVDA's cursor back on the focus, so **Escape, then Enter**
+works every time, and so does turning off "Automatic say all on page load" in NVDA's
+browse mode settings.
+
 **Why the empty buffer and field had to go.** A region holding nothing is something a
 listener arrows onto and hears nothing useful from, and a field that can submit nothing is a
 control they have to pass to reach the only thing that would help them. Two obstacles in
