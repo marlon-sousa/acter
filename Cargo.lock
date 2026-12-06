@@ -19,15 +19,22 @@ dependencies = [
  "dirs",
  "serde",
  "serde_json",
- "specta",
- "specta-serde",
- "specta-typescript",
  "tauri",
  "tauri-build",
  "tauri-plugin-wdio-webdriver",
  "tempfile",
  "tokio",
  "vergen-gitcl",
+]
+
+[[package]]
+name = "acter-bindings"
+version = "0.1.0"
+dependencies = [
+ "acter-core",
+ "specta",
+ "specta-serde",
+ "specta-typescript",
 ]
 
 [[package]]
