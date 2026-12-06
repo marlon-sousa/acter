@@ -747,9 +747,8 @@ fn version(describe: Option<&str>, commit: Option<&str>, cargo: &str) -> Version
 
 /// The version in a release tag, or `None` for anything that is not one.
 fn released(describe: Option<&str>) -> Option<String> {
-    // The *first* `-v`, because the platform never contains one and a suffix might.
-    let (platform, number) = describe?.trim().split_once("-v")?;
-    if platform.is_empty() || past_the_tag(number) {
+    let number = describe?.trim().strip_prefix('v')?;
+    if past_the_tag(number) {
         return None;
     }
     let (triple, suffix) = match number.split_once('-') {
@@ -1106,22 +1105,20 @@ mod tests {
         const CARGO: &str = "0.1.0";
 
         #[test]
-        fn a_platform_tag_is_a_release_and_the_platform_is_not_in_the_version() {
-            for tag in ["windows-v1.0.0", "macos-v1.0.0"] {
-                let version = version(Some(tag), Some("521c956"), CARGO);
+        fn a_v_tag_is_a_release_and_the_v_is_not_in_the_version() {
+            let version = version(Some("v1.0.0"), Some("521c956"), CARGO);
 
-                assert_eq!(version.identifier, "1.0.0", "{tag}");
-                assert_eq!(version.said, "Version 1.0.0.", "{tag}");
-            }
+            assert_eq!(version.identifier, "1.0.0");
+            assert_eq!(version.said, "Version 1.0.0.");
         }
 
         #[test]
         fn a_tag_with_a_suffix_after_the_three_numbers_is_a_release() {
             for (tag, number) in [
-                ("windows-v1.0.0-alpha", "1.0.0-alpha"),
-                ("windows-v1.0.0-beta", "1.0.0-beta"),
-                ("macos-v2.3.4-rc.1", "2.3.4-rc.1"),
-                ("windows-v1.0.0-beta-2", "1.0.0-beta-2"),
+                ("v1.0.0-alpha", "1.0.0-alpha"),
+                ("v1.0.0-beta", "1.0.0-beta"),
+                ("v2.3.4-rc.1", "2.3.4-rc.1"),
+                ("v1.0.0-beta-2", "1.0.0-beta-2"),
             ] {
                 let version = version(Some(tag), Some("521c956"), CARGO);
 
@@ -1133,9 +1130,9 @@ mod tests {
         #[test]
         fn a_commit_past_a_pre_release_tag_is_not_that_pre_release() {
             for tag in [
-                "windows-v1.0.0-2-gf49246c",
-                "windows-v1.0.0-beta-2-gf49246c",
-                "windows-v1.0.0-rc.1-14-g0803341",
+                "v1.0.0-2-gf49246c",
+                "v1.0.0-beta-2-gf49246c",
+                "v1.0.0-rc.1-14-g0803341",
             ] {
                 let version = version(Some(tag), Some("521c956"), CARGO);
 
@@ -1148,12 +1145,7 @@ mod tests {
 
         #[test]
         fn a_suffix_that_is_not_one_is_not_a_release() {
-            for tag in [
-                "windows-v1.0.0-",
-                "windows-v1.0.0-beta..1",
-                "windows-v1.0.0-beta.",
-                "windows-v1.0.0-be ta",
-            ] {
+            for tag in ["v1.0.0-", "v1.0.0-beta..1", "v1.0.0-beta.", "v1.0.0-be ta"] {
                 assert_eq!(
                     version(Some(tag), Some("521c956"), CARGO).identifier,
                     "development-521c956",
@@ -1173,14 +1165,15 @@ mod tests {
         #[test]
         fn a_tag_that_is_not_shaped_like_a_release_is_not_read_out_as_one() {
             for tag in [
-                "v1.0.0",
-                "windows-v1.0",
-                "windows-v1.0.0.0",
-                "windows-v1.0.x",
-                "windows-1.0.0",
-                "windows-v",
-                "windows-v1.0.0-2-gf49246c",
-                "windows-v..",
+                "windows-v1.0.0",
+                "macos-v1.0.0",
+                "v1.0",
+                "v1.0.0.0",
+                "v1.0.x",
+                "1.0.0",
+                "v",
+                "v1.0.0-2-gf49246c",
+                "v..",
             ] {
                 let version = version(Some(tag), Some("521c956"), CARGO);
 
@@ -1207,8 +1200,8 @@ mod tests {
         #[test]
         fn every_version_sentence_is_one_a_reader_can_speak() {
             for version in [
-                version(Some("windows-v1.0.0"), Some("521c956"), CARGO),
-                version(Some("windows-v1.0.0-beta"), Some("521c956"), CARGO),
+                version(Some("v1.0.0"), Some("521c956"), CARGO),
+                version(Some("v1.0.0-beta"), Some("521c956"), CARGO),
                 version(None, Some("521c956"), CARGO),
                 version(None, None, CARGO),
             ] {
