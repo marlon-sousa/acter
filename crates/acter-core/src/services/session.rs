@@ -1,15 +1,16 @@
-//! Service: `SessionService` — one session owned end to end, as the actor task and a pump task.
+//! Service: `SessionService` — one session owned end to end, as the actor loop and a pump loop.
 //!
 //! The pump is the transport's only owner, so a device-query answer can never overtake a
 //! submitted line; `SessionApi` methods never wait on it, they `try_send` and return.
 
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::select;
-use tokio::spawn;
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedSender, channel, unbounded_channel};
 
 use crate::entities::utf16_len;
@@ -41,15 +42,32 @@ pub struct SessionService {
     sink: Arc<AttachedSink>,
 }
 
+pub type SessionLoop = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// The service is only handed over once its loops have been given to a runtime.
+#[must_use = "a session does nothing until its loops run"]
+pub struct SessionStart {
+    service: SessionService,
+    loops: [SessionLoop; 2],
+}
+
+impl SessionStart {
+    pub fn run_on(self, mut spawn: impl FnMut(SessionLoop)) -> SessionService {
+        for running in self.loops {
+            spawn(running);
+        }
+        self.service
+    }
+}
+
 impl SessionService {
-    /// Must be called from within a tokio runtime.
     pub fn start(
         mut transport: Box<dyn Transport>,
         engine: Box<dyn TerminalEngine + Send>,
         clock: Arc<dyn Clock>,
         config: PacingConfig,
         shell: ShellFacts,
-    ) -> Self {
+    ) -> SessionStart {
         let markers = shell.markers;
         let discards_line = shell.discards_line;
         let setup = shell.setup.map(|setup| setup.line);
@@ -63,13 +81,13 @@ impl SessionService {
             Arc::clone(&clock),
             Arc::clone(&sink) as Arc<dyn EventSink>,
         );
-        spawn(actor.run(facts));
+        let actor = Box::pin(actor.run(facts));
 
         let (requests, inbox) = channel(REQUESTS);
         let next_id = Arc::new(AtomicU32::new(1));
         let running = Arc::new(AtomicBool::new(false));
         let far_end_line = Arc::new(AtomicBool::new(false));
-        spawn(
+        let pump = Box::pin(
             Pump {
                 transport,
                 engine,
@@ -107,13 +125,17 @@ impl SessionService {
             .run(),
         );
 
-        Self {
+        let service = Self {
             requests,
             next_id,
             running,
             far_end_line,
             eof: shell.eof,
             sink,
+        };
+        SessionStart {
+            service,
+            loops: [actor, pump],
         }
     }
 }
@@ -1653,7 +1675,10 @@ mod tests {
                 Arc::clone(&clock) as Arc<dyn Clock>,
                 config,
                 shell,
-            );
+            )
+            .run_on(|running| {
+                tokio::spawn(running);
+            });
             api.attach_session(SessionId(1), Arc::clone(&events) as Arc<dyn EventSink>);
             let session = Self {
                 api,

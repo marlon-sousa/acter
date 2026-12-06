@@ -11,9 +11,9 @@ specta = { version = "2.0.0-rc.25", features = ["derive"] }
 # Port error types with speakable `Display` strings; ARCHITECTURE prescribes it for
 # library crates (`anyhow` stays confined to acter-app).
 thiserror = "2"
-# "rt" because the session service spawns its actor and its pump with `tokio::spawn`; the
-# crate still never builds a runtime, so it runs on whichever one the composition root built.
-tokio = { version = "1", features = ["macros", "rt", "sync"] }
+# No "rt": the crate starts no task and builds no runtime. The session service hands its loops
+# to the caller to spawn.
+tokio = { version = "1", features = ["macros", "sync"] }
 
 [dev-dependencies]
 # Property tests over arbitrary marker streams (ARCHITECTURE, test tier 1).

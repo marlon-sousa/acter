@@ -169,6 +169,7 @@ lane's next step.
 - 47. **Done** — A password is asked for before the server says it takes one. Spec: [fixes-before-the-0.1-beta.md](specs/fixes-before-the-0.1-beta.md).
 - 48. **Open** — A question nobody will answer parks a thread for good. Entry: [48-an-abandoned-question-parks-a-thread-for-good.md](roadmap/48-an-abandoned-question-parks-a-thread-for-good.md). Spec: none yet.
 - 51. **Open** — Four tests and fakes claim more than they check. Entry: [51-four-tests-and-fakes-claim-more-than-they-check.md](roadmap/51-four-tests-and-fakes-claim-more-than-they-check.md). Spec: none yet.
+- 56. **Done** — acter-core spawned the session's tasks itself, and only built inside the workspace. Spec: [56-acter-core-starts-no-task.md](specs/56-acter-core-starts-no-task.md)
 
 ## Status board — lane 3: macOS (**opened 2026-08-31**; may run parallel to lanes 1 and 2)
 

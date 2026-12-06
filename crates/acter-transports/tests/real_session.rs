@@ -119,7 +119,10 @@ impl RealSession {
                 ..PacingConfig::default()
             },
             shell,
-        );
+        )
+        .run_on(|running| {
+            tokio::spawn(running);
+        });
         session.attach_session(SESSION, Arc::clone(&events) as Arc<dyn EventSink>);
         Self { session, events }
     }
@@ -991,7 +994,10 @@ async fn a_frontend_that_attaches_late_is_told_everything_it_missed() {
         Arc::new(RealClock::new()) as Arc<dyn Clock>,
         PacingConfig::default(),
         ShellFacts::of(adapter.as_ref()),
-    );
+    )
+    .run_on(|running| {
+        tokio::spawn(running);
+    });
 
     tokio::time::sleep(Duration::from_secs(5)).await;
 
@@ -1267,18 +1273,23 @@ mod replacing_a_session {
             let args: Vec<&str> = launch.args.iter().map(String::as_str).collect();
             let pty = LocalPty::spawn(&launch.program, &args, &[], COLUMNS, SCREEN_LINES)?;
             Ok(Started {
-                session: Arc::new(SessionService::start(
-                    Box::new(pty),
-                    Box::new(AlacrittyEngine::new(COLUMNS, SCREEN_LINES)),
-                    Arc::new(RealClock::new()) as Arc<dyn Clock>,
-                    PacingConfig::default(),
-                    ShellFacts {
-                        markers: ShellMarkers::Full,
-                        eof: None,
-                        setup: None,
-                        discards_line: None,
-                    },
-                )),
+                session: Arc::new(
+                    SessionService::start(
+                        Box::new(pty),
+                        Box::new(AlacrittyEngine::new(COLUMNS, SCREEN_LINES)),
+                        Arc::new(RealClock::new()) as Arc<dyn Clock>,
+                        PacingConfig::default(),
+                        ShellFacts {
+                            markers: ShellMarkers::Full,
+                            eof: None,
+                            setup: None,
+                            discards_line: None,
+                        },
+                    )
+                    .run_on(|running| {
+                        tokio::spawn(running);
+                    }),
+                ),
                 note: None,
                 limit_explained: false,
             })
@@ -1387,13 +1398,18 @@ mod what_this_machine_actually_has {
                 .collect();
             let pty = LocalPty::spawn(&launch.program, &args, &environment, COLUMNS, SCREEN_LINES)?;
             Ok(Started {
-                session: Arc::new(SessionService::start(
-                    Box::new(pty),
-                    Box::new(AlacrittyEngine::new(COLUMNS, SCREEN_LINES)),
-                    Arc::new(RealClock::new()) as Arc<dyn Clock>,
-                    PacingConfig::default(),
-                    ShellFacts::of(shell.as_ref()),
-                )),
+                session: Arc::new(
+                    SessionService::start(
+                        Box::new(pty),
+                        Box::new(AlacrittyEngine::new(COLUMNS, SCREEN_LINES)),
+                        Arc::new(RealClock::new()) as Arc<dyn Clock>,
+                        PacingConfig::default(),
+                        ShellFacts::of(shell.as_ref()),
+                    )
+                    .run_on(|running| {
+                        tokio::spawn(running);
+                    }),
+                ),
                 note: None,
                 limit_explained: false,
             })

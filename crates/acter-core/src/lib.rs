@@ -33,4 +33,4 @@ pub use ports::{
     StoredConnections, TerminalEngine, TerminalModes, ThisComputer, Timer, Transport,
     TransportError, Unasked, Unchecked,
 };
-pub use services::{ConnectService, Conversation, SessionService};
+pub use services::{ConnectService, Conversation, SessionLoop, SessionService, SessionStart};

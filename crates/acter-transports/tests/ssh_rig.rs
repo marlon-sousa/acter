@@ -777,7 +777,10 @@ impl Pipeline {
             Arc::new(RealClock(SystemInstant::now())) as Arc<dyn Clock>,
             PacingConfig::default(),
             facts,
-        );
+        )
+        .run_on(|running| {
+            tokio::spawn(running);
+        });
 
         let recorder = Arc::new(Recorder::default());
         session.attach_session(
