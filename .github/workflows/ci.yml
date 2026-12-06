@@ -46,7 +46,7 @@ jobs:
       - name: Test (portable)
         run: cargo test -p acter-app --features portable
       - name: Protocol bindings up to date
-        # `cargo test --workspace` above re-ran the generator (tests/protocol_bindings.rs),
+        # `cargo test --workspace` above re-ran the generator (crates/acter-bindings),
         # rewriting ui/src/protocol.ts from the acter-core types. If the committed
         # binding was stale, the working tree now differs and this fails the build —
         # the single-source-of-truth guard for the wire protocol.

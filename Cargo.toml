@@ -6,6 +6,7 @@ members = [
     "crates/acter-transports",
     "crates/acter-shells",
     "crates/acter-app",
+    "crates/acter-bindings",
 ]
 
 [workspace.package]

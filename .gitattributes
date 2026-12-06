@@ -6,7 +6,7 @@
 * text=auto eol=lf
 
 # The protocol bindings are written with LF by the Rust generator
-# (crates/acter-app/tests/protocol_bindings.rs). Covered by the rule above, but
+# (crates/acter-bindings). Covered by the rule above, but
 # pinned explicitly so the intent (byte-for-byte match with the generator, for the
 # CI drift check) is documented at the file it protects.
 ui/src/protocol.ts text eol=lf

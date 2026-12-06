@@ -1,0 +1,16 @@
+[package]
+name = "acter-bindings"
+description = "Writes ui/src/protocol.ts, the TypeScript mirror of the acter-core IPC types."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+acter-core = { path = "../acter-core" }
+specta = "2.0.0-rc.25"
+specta-serde = "0.0.12"
+specta-typescript = "0.0.12"
+
+[lints]
+workspace = true

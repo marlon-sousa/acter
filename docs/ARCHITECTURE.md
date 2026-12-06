@@ -318,9 +318,11 @@ protocol lives in exactly one place and the frontend cannot silently drift. The
 export is **types only** — no invoke/channel runtime helpers, since the frontend
 router hand-writes typed invoke wrappers (see "The two directions") — so the
 generated module (`ui/src/protocol.ts`) imports nothing and `routers/tauri.ts` stays
-the sole importer of `@tauri-apps/api`. The generator lives in a test
-(`crates/acter-app/tests/protocol_bindings.rs`) that writes the committed binding; CI
-regenerates and fails on any diff (spec A2).
+the sole importer of `@tauri-apps/api`. The generator is its own crate,
+`crates/acter-bindings`, whose test writes the committed binding; CI regenerates and fails on
+any diff (spec A2). It is a crate of its own so that its test links `acter-core` alone: as an
+integration test of `acter-app` it made every `cargo test` build and link the whole `acter`
+program as well.
 
 ### The two directions
 
