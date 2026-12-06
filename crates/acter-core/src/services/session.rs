@@ -297,6 +297,10 @@ struct Row {
     /// The block the row last went to the buffer in; `None` if it never did.
     shown: Option<CommandId>,
     prompt: bool,
+    /// What was read of the row when it was read before it settled.
+    said: Option<String>,
+    /// Columns of the row's line above the cursor's screen row, when the cursor was last on it.
+    wrapped: u16,
 }
 
 struct Held {
@@ -481,6 +485,7 @@ impl Pump {
         }
         // A read holding only `B` produces no event, yet it is what finished the prompt.
         self.prompt_finished();
+        self.wrapped_onward();
 
         // A program that sent a device query waits forever unless the answer is written back.
         let replies = self.engine.take_replies();
@@ -549,6 +554,7 @@ impl Pump {
         self.far_end.changed.clear();
         self.far_end.watching = true;
         self.write(&bytes);
+        self.send(SessionInput::UserInput);
     }
 
     async fn far_end_submitted(&mut self) {
@@ -584,6 +590,7 @@ impl Pump {
             bytes.extend_from_slice(text.as_bytes());
         }
         self.write(&bytes);
+        self.send(SessionInput::UserInput);
     }
 
     fn far_end_settled(&mut self) {
@@ -668,7 +675,7 @@ impl Pump {
         };
         self.far_end.anchor = Some(Anchor {
             line,
-            column: cursor.column,
+            column: cursor.offset,
         });
         let text = self.row_from_anchor();
         self.far_end_line(Some(text), 0, true);
@@ -757,6 +764,9 @@ impl Pump {
             self.pending_row = self.cursor;
         }
         self.write(format!("{line}{ENTER}").as_bytes());
+        if !ours {
+            self.send(SessionInput::UserInput);
+        }
         self.settle_running();
     }
 
@@ -862,6 +872,11 @@ impl Pump {
             self.cursor = Some(id);
         }
 
+        let fresh = revision == LineRevision::Appended && !self.lines.contains_key(&id);
+        // An append speaks only itself, so the rewrite it follows is read first or never.
+        if revision == LineRevision::Appended && self.owed().contains(&id) {
+            self.speak_row(id);
+        }
         // Read before `due` writes the row: the far-end rule compares what it said when the key
         // went out.
         let before = self.row_text(id);
@@ -877,7 +892,12 @@ impl Pump {
                 // Held with no block open, since the actor drops text while nothing is active,
                 // and on the row a submission is pending on, since what lands there is its echo.
                 match self.open {
-                    Some(_) if !self.pending_echo(id) => self.output(id, due),
+                    Some(_) if !self.pending_echo(id) => {
+                        if fresh {
+                            self.speak_owed(Some(id));
+                        }
+                        self.output(id, due);
+                    }
                     _ => self.hold(id, due).await,
                 }
             } else if self.far_end.owner == LineOwner::FarEnd {
@@ -889,6 +909,59 @@ impl Pump {
         self.boundary(region, id, text, revision).await;
         if self.window().is_none() {
             self.spill().await;
+        }
+    }
+
+    fn speak_owed(&mut self, fresh: Option<LineId>) {
+        let mut owed = self.owed();
+        owed.retain(|id| Some(*id) != fresh);
+        for id in owed {
+            self.speak_row(id);
+        }
+    }
+
+    fn owed(&self) -> Vec<LineId> {
+        let Some(open) = self.open else {
+            return Vec::new();
+        };
+        let mut owed: Vec<LineId> = self
+            .lines
+            .iter()
+            .filter(|(_, row)| row.owed && !row.prompt && row.shown == Some(open))
+            .map(|(id, _)| *id)
+            .filter(|id| !self.on_anchor(*id))
+            .collect();
+        owed.sort();
+        owed
+    }
+
+    fn speak_row(&mut self, id: LineId) {
+        let Some(row) = self.lines.get_mut(&id) else {
+            return;
+        };
+        row.owed = false;
+        let text = unheard(row.said.as_deref(), &row.text).to_owned();
+        row.said = Some(row.text.clone());
+        if !text.is_empty() {
+            self.send(SessionInput::Speak { line: id, text });
+        }
+    }
+
+    /// Reads the owed rows once the cursor's line has wrapped onto a further row since the last read.
+    fn wrapped_onward(&mut self) {
+        let cursor = self.engine.cursor();
+        let Some(row) = self
+            .cursor
+            .filter(|_| cursor.visible)
+            .and_then(|id| self.lines.get_mut(&id))
+        else {
+            return;
+        };
+        let wrapped = cursor.offset.saturating_sub(cursor.column);
+        let onward = wrapped > row.wrapped;
+        row.wrapped = wrapped;
+        if onward {
+            self.speak_owed(None);
         }
     }
 
@@ -1181,6 +1254,9 @@ impl Pump {
                 let row = self.lines.entry(id).or_default();
                 row.owed = false;
                 row.text.push_str(&text);
+                if let Some(said) = row.said.as_mut() {
+                    said.push_str(&text);
+                }
                 Some(Due {
                     text,
                     revision,
@@ -1267,6 +1343,28 @@ impl Pump {
 }
 
 /// `None` means none of the held text could be told apart, and the caller publishes it whole.
+/// What `now` holds past the whole words it shares with `said`; all of it when nothing was said.
+fn unheard<'a>(said: Option<&str>, now: &'a str) -> &'a str {
+    let Some(said) = said else {
+        return now;
+    };
+    let shared = said
+        .char_indices()
+        .zip(now.chars())
+        .find(|((_, a), b)| a != b)
+        .map_or_else(|| said.len().min(now.len()), |((at, _), _)| at);
+    let between_words = now[..shared].ends_with(char::is_whitespace)
+        || now[shared..].starts_with(char::is_whitespace);
+    let shared = if now[shared..].is_empty() || between_words {
+        shared
+    } else {
+        now[..shared]
+            .rfind(char::is_whitespace)
+            .map_or(0, |at| at + 1)
+    };
+    now[shared..].trim()
+}
+
 fn before_echo(held: &str, row: Option<&str>, line: &str) -> Option<String> {
     let held = held.trim_end();
     let Some(row) = row.map(str::trim_end) else {
@@ -1421,6 +1519,7 @@ mod tests {
                 cursor: Mutex::new(Cursor {
                     column: 0,
                     row: 0,
+                    offset: 0,
                     visible: true,
                 }),
                 modes: Mutex::new(TerminalModes {
@@ -1602,9 +1701,14 @@ mod tests {
         }
 
         async fn cursor_at(&self, column: u16, row: u16) {
+            self.cursor_within(column, row, column).await;
+        }
+
+        async fn cursor_within(&self, column: u16, row: u16, offset: u16) {
             *self.far_end.cursor.lock().expect("far end poisoned") = Cursor {
                 column,
                 row,
+                offset,
                 visible: true,
             };
             self.settle().await;
@@ -2842,6 +2946,307 @@ mod tests {
             "dropping a settlement nobody has a record of would lose output: {:?}",
             session.outputs()
         );
+    }
+
+    mod unheard_text {
+        use super::*;
+
+        #[test]
+        fn is_all_of_a_line_never_read() {
+            assert_eq!(unheard(None, "zip link :"), "zip link :");
+        }
+
+        #[test]
+        fn is_what_follows_the_words_already_read() {
+            assert_eq!(
+                unheard(Some("zip link :"), "zip link to the comment"),
+                "to the comment"
+            );
+        }
+
+        #[test]
+        fn is_what_was_added_to_the_end() {
+            assert_eq!(
+                unheard(Some("zip link"), "zip link to the comment"),
+                "to the comment"
+            );
+        }
+
+        #[test]
+        fn starts_at_a_whole_word() {
+            assert_eq!(unheard(Some("50% done"), "55% done"), "55% done");
+            assert_eq!(unheard(Some("zip lin"), "zip link"), "link");
+        }
+
+        #[test]
+        fn is_nothing_when_nothing_was_added() {
+            assert_eq!(unheard(Some("zip link to"), "zip link"), "");
+            assert_eq!(unheard(Some("zip link"), "zip link"), "");
+        }
+    }
+
+    mod a_rewritten_row {
+        use super::*;
+
+        fn said_aloud(session: &Session) -> String {
+            session
+                .announcements()
+                .into_iter()
+                .filter_map(|said| match said {
+                    Announcement::ReadAloud { text } => Some(text),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+
+        async fn paging() -> Session {
+            let session = Session::with_config(quick_grace()).await;
+            session.advance_to(300).await;
+            session.submit("git log").await;
+            session
+                .emit(vec![line(1, "commit 6dbc310"), line(2, ":")])
+                .await;
+            session.advance_to(1_000).await;
+            session
+        }
+
+        #[tokio::test]
+        async fn is_read_when_a_new_row_appears_after_it() {
+            let session = paging().await;
+
+            session
+                .emit(vec![
+                    rewritten(2, "Date:   Sat Sep 26 20:08:03 2026 -0300"),
+                    line(3, ":"),
+                ])
+                .await;
+            session.advance_to(2_000).await;
+
+            assert!(
+                said_aloud(&session).contains("Date:   Sat Sep 26 20:08:03 2026 -0300\n:"),
+                "the line the pager wrote over its prompt is read before the new prompt: {:?}",
+                session.announcements()
+            );
+        }
+
+        /// Each Enter reveals one line the way `less` does: over its prompt, then a new prompt.
+        fn revealed(n: u64) -> Vec<TerminalItem> {
+            vec![
+                rewritten(n, &format!("revealed line {n}")),
+                line(n + 1, ":"),
+            ]
+        }
+
+        #[tokio::test]
+        async fn every_line_revealed_by_enter_is_read_however_many_enters() {
+            let session = paging().await;
+
+            for n in 2..8 {
+                session.submit("").await;
+                session.emit(revealed(n)).await;
+                session.advance_to(1_000 * n).await;
+            }
+
+            let said = said_aloud(&session);
+            assert!(
+                (2..8).all(|n| said.contains(&format!("revealed line {n}"))),
+                "the babble guard does not silence what the user asked for: {:?}",
+                session.announcements()
+            );
+            assert!(
+                !session
+                    .announcements()
+                    .contains(&Announcement::OutputContinues)
+            );
+        }
+
+        #[tokio::test]
+        async fn every_line_revealed_by_a_far_end_enter_is_read_however_many_enters() {
+            let session = paging().await;
+            session.owner(LineOwner::FarEnd).await;
+            let enter = KeyPress {
+                key: Key::Enter,
+                ctrl: false,
+                shift: false,
+                alt: false,
+            };
+
+            for n in 2..8 {
+                let _ = session.press(enter.clone()).await;
+                session.emit(revealed(n)).await;
+                session.advance_to(1_000 * n).await;
+            }
+
+            let said = said_aloud(&session);
+            assert!(
+                (2..8).all(|n| said.contains(&format!("revealed line {n}"))),
+                "{:?}",
+                session.announcements()
+            );
+        }
+
+        #[tokio::test]
+        async fn output_nobody_asked_for_still_trips_the_guard() {
+            let session = paging().await;
+
+            for n in 2..8 {
+                session.emit(revealed(n)).await;
+                session.advance_to(1_000 * n).await;
+            }
+
+            assert!(
+                session
+                    .announcements()
+                    .contains(&Announcement::OutputContinues)
+            );
+        }
+
+        fn as_wide_as_the_screen() -> String {
+            format!("{:<80}", "    Test build: a log line as wide as the screen")
+        }
+
+        /// The pseudoconsole writes the last cell again and lets the cursor wrap, so a pager's
+        /// prompt lands on a continuation of the row it just filled.
+        async fn wrapped_onto_the_prompt(session: &Session) {
+            session.cursor_within(1, 23, 81).await;
+            session
+                .emit(vec![rewritten(2, &format!("{}:", as_wide_as_the_screen()))])
+                .await;
+            session.advance_to(2_000).await;
+        }
+
+        #[tokio::test]
+        async fn is_read_when_the_cursor_carries_on_to_a_further_row_of_its_line() {
+            let session = paging().await;
+
+            wrapped_onto_the_prompt(&session).await;
+
+            assert!(
+                said_aloud(&session).contains("a log line as wide as the screen"),
+                "{:?}",
+                session.announcements()
+            );
+        }
+
+        #[tokio::test]
+        async fn is_read_before_an_append_to_it() {
+            let session = paging().await;
+
+            session
+                .emit(vec![rewritten(2, &as_wide_as_the_screen())])
+                .await;
+            session.emit(vec![line(2, ":")]).await;
+            session.advance_to(2_000).await;
+
+            assert!(
+                said_aloud(&session).contains("a log line as wide as the screen"),
+                "{:?}",
+                session.announcements()
+            );
+        }
+
+        #[tokio::test]
+        async fn read_early_then_carried_on_is_read_from_where_it_was_left() {
+            let session = paging().await;
+            wrapped_onto_the_prompt(&session).await;
+
+            session.cursor_at(1, 23).await;
+            session
+                .emit(vec![
+                    rewritten(2, &format!("{}to the comment", as_wide_as_the_screen())),
+                    line(3, ":"),
+                ])
+                .await;
+            session.advance_to(3_000).await;
+
+            let said = said_aloud(&session);
+            assert!(
+                said.ends_with(
+                    "to the comment
+:"
+                ),
+                "{said:?}"
+            );
+            assert_eq!(
+                said.matches("as wide as the screen").count(),
+                1,
+                "the start of the line is not read twice: {said:?}"
+            );
+        }
+
+        #[tokio::test]
+        async fn redrawn_in_place_is_never_read() {
+            let session = Session::with_config(quick_grace()).await;
+            session.advance_to(300).await;
+            session.submit("download").await;
+            session.emit(vec![line(1, "10%")]).await;
+            session
+                .emit(vec![rewritten(1, "20%"), rewritten(1, "30%")])
+                .await;
+            session.advance_to(2_000).await;
+
+            let said = said_aloud(&session);
+            assert!(
+                !said.contains("20%") && !said.contains("30%"),
+                "a row redrawn with no new row after it stays held: {said:?}"
+            );
+        }
+
+        #[tokio::test]
+        async fn read_early_is_not_read_again_when_it_settles() {
+            let session = paging().await;
+
+            session
+                .emit(vec![rewritten(2, "Date: today"), line(3, ":")])
+                .await;
+            session.advance_to(2_000).await;
+            session.emit(vec![settled(2, "Date: today")]).await;
+            session.advance_to(3_000).await;
+
+            assert_eq!(
+                said_aloud(&session).matches("Date: today").count(),
+                1,
+                "{:?}",
+                session.announcements()
+            );
+        }
+
+        #[tokio::test]
+        async fn keeps_its_colours_when_read_early() {
+            let session = paging().await;
+            let bold = Style {
+                bold: true,
+                ..Style::default()
+            };
+            let runs = vec![StyleRun {
+                start: 0,
+                len: 5,
+                style: bold,
+            }];
+
+            session
+                .emit(vec![
+                    styled(2, "Date: today", LineRevision::Rewritten, runs.clone()),
+                    line(3, ":"),
+                ])
+                .await;
+            session.advance_to(2_000).await;
+
+            let last_of_row = session
+                .events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    SessionEvent::Output {
+                        line: LineId(2),
+                        runs,
+                        ..
+                    } => Some(runs),
+                    _ => None,
+                })
+                .next_back();
+            assert_eq!(last_of_row, Some(runs));
+        }
     }
 
     #[tokio::test]
@@ -4154,6 +4559,30 @@ mod tests {
                 session.started().len(),
                 before,
                 "nothing was typed, so nothing was echoed, so nothing ran"
+            );
+        }
+
+        #[tokio::test]
+        async fn enter_on_the_continuation_of_a_wrapped_line_earns_no_block() {
+            let session = at_a_prompt().await;
+            let full_width = format!(
+                "{:<80}",
+                "    Test build: @build-windows on a pull request adds a 7-day portable zip link"
+            );
+            session.emit(vec![line(2, &format!("{full_width}:"))]).await;
+            session.cursor_within(1, 23, 81).await;
+            session.advance_to(2_000).await;
+            session.owner(LineOwner::FarEnd).await;
+            let before = session.started().len();
+
+            let _ = session.press(named(Key::Enter)).await;
+
+            assert_eq!(
+                session.started().len(),
+                before,
+                "the cursor sat after the pager's prompt on the wrapped line's second row, so \
+                 nothing was typed: {:?}",
+                session.headings()
             );
         }
 
