@@ -1,0 +1,28 @@
+name: Release checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-checks.yml
+      - .github/release/**
+      - release.json
+      - cliff.toml
+      - CHANGELOG.md
+      - Cargo.toml
+      - package-lock.json
+      - ui/package.json
+      - crates/acter-app/tauri.conf.json
+
+permissions:
+  contents: read
+
+jobs:
+  release-tools:
+    name: release tools and the files a release reads
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s .github/release/tests
+      - run: python3 .github/release/gate.py --files
