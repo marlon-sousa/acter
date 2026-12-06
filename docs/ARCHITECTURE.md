@@ -238,7 +238,8 @@ acter-core/src (the domain crate — the crate is the domain, so no domain/ wrap
 
 acter-app/src (delivery + container):
 - lib.rs (facade), main.rs (entry point)
-- container.rs — the composition root; enters the runtime Tauri owns, reads
+- container.rs — the composition root; enters the runtime Tauri owns, spawns each
+  session's loops on it (spec 56), reads
   `ACTER_TRANSCRIPT` (a built-in name or a path to a transcript) and wires acter-core's
   `SessionService` over a `ScriptedTransport` and an `AlacrittyEngine` (B6). The one place
   that names an adapter crate. There is no fake `SessionApi` any more: faking is a

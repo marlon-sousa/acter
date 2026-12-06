@@ -183,7 +183,10 @@ impl Pipeline {
                 setup: None,
                 discards_line: None,
             },
-        );
+        )
+        .run_on(|running| {
+            tokio::spawn(running);
+        });
         session.attach_session(SESSION, Arc::clone(&events) as Arc<dyn EventSink>);
 
         Self {
