@@ -12,6 +12,9 @@ use std::mem::take;
 
 use acter_core::{Cursor, Osc133Marker, Screen, TerminalEngine, TerminalItem, TerminalModes};
 use alacritty_terminal::Term;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::Line;
+use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Osc52, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
@@ -82,6 +85,21 @@ impl AlacrittyEngine {
                 Some(screen)
             }
         }
+    }
+
+    fn columns_wrapped_into(&self, line: Line) -> usize {
+        let grid = self.term.grid();
+        let mut above = line;
+        let mut columns = 0;
+        while above > grid.topmost_line()
+            && grid[Line(above.0 - 1)]
+                .last()
+                .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
+        {
+            columns += grid.columns();
+            above = Line(above.0 - 1);
+        }
+        columns
     }
 }
 
@@ -157,6 +175,8 @@ impl TerminalEngine for AlacrittyEngine {
         Cursor {
             column: u16::try_from(point.column.0).unwrap_or(u16::MAX),
             row: u16::try_from(point.line.0.max(0)).unwrap_or(u16::MAX),
+            offset: u16::try_from(point.column.0 + self.columns_wrapped_into(point.line))
+                .unwrap_or(u16::MAX),
             visible: self.term.mode().contains(TermMode::SHOW_CURSOR),
         }
     }
@@ -329,6 +349,35 @@ mod tests {
         let items = engine.advance(b"0123456789abc\r\n");
 
         assert_eq!(texts(&items), vec!["0123456789abc"]);
+    }
+
+    #[test]
+    fn the_cursor_on_an_ordinary_row_is_as_far_into_its_line_as_its_column() {
+        let mut engine = AlacrittyEngine::new(10, 5);
+        engine.advance(b"first\r\nab");
+
+        let cursor = engine.cursor();
+        assert_eq!((cursor.column, cursor.offset), (2, 2));
+    }
+
+    #[test]
+    fn the_cursor_on_a_continuation_row_counts_the_rows_its_line_wrapped_through() {
+        let mut engine = AlacrittyEngine::new(10, 5);
+        engine.advance(b"0123456789abcdefghij12");
+
+        let cursor = engine.cursor();
+        assert_eq!((cursor.row, cursor.column, cursor.offset), (2, 2, 22));
+    }
+
+    /// The bytes a pseudoconsole sent for `less` drawing its prompt after a full-width row,
+    /// measured 2026-12-06 on a 24-row screen and scaled down to this one.
+    #[test]
+    fn a_prompt_the_pseudoconsole_wrapped_onto_is_counted_from_the_full_row() {
+        let mut engine = AlacrittyEngine::new(10, 5);
+        engine.advance(b"top\r\n0123456789\r\n\x1b[2;10H9:");
+
+        let cursor = engine.cursor();
+        assert_eq!((cursor.row, cursor.column, cursor.offset), (2, 1, 11));
     }
 
     #[test]

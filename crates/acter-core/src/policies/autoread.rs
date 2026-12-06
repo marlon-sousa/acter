@@ -214,6 +214,15 @@ pub(crate) fn on_command_end(
     )
 }
 
+/// Starts a new run of auto-reads and lifts a guard that has tripped.
+pub(crate) fn on_user_input(state: PacingState) -> PacingState {
+    PacingState {
+        consecutive_auto_reads: 0,
+        babble_tripped: false,
+        ..state
+    }
+}
+
 /// Applies the size verdict and the babble guard to one mid-command chunk. Once the
 /// guard has tripped, the command is silent for the rest of its life, including its
 /// "too big" announcements. Silent means unspoken, not withheld: chunks keep flushing
@@ -637,6 +646,41 @@ mod tests {
         assert_eq!(
             on_wake(fresh, &config, small(), config.quiescence).1.action,
             PacingAction::Flush(ReadMode::Auto)
+        );
+    }
+
+    #[test]
+    fn input_from_the_user_lifts_a_tripped_guard() {
+        let config = PacingConfig::default();
+        let tripped = PacingState {
+            consecutive_auto_reads: config.babble_limit,
+            babble_tripped: true,
+            ..PacingState::default()
+        };
+
+        let (_, out) = on_wake(on_user_input(tripped), &config, small(), config.quiescence);
+        assert_eq!(out.action, PacingAction::Flush(ReadMode::Auto));
+    }
+
+    #[test]
+    fn input_from_the_user_starts_a_new_streak() {
+        let config = PacingConfig::default();
+        let mut state = PacingState::default();
+        for _ in 0..config.babble_limit {
+            state = on_wake(state, &config, small(), config.quiescence).0;
+        }
+
+        state = on_user_input(state);
+        for _ in 0..config.babble_limit {
+            let (next, out) = on_wake(state, &config, small(), config.quiescence);
+            assert_eq!(out.action, PacingAction::Flush(ReadMode::Auto));
+            state = next;
+        }
+        let (_, out) = on_wake(state, &config, small(), config.quiescence);
+        assert_eq!(
+            out.action,
+            PacingAction::OutputContinues,
+            "and the guard still trips on it"
         );
     }
 
