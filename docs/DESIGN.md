@@ -351,14 +351,15 @@ build stamped rather than the one Cargo compiled, and it is said in words: a lis
 "Version 1.0.0" on a release and "Development build, commit 521c956" otherwise, because
 `development-521c956` is a value and not a sentence.
 
-**A release is named by its tag, and the tag names a platform.** Tags are
-`<platform>-vx.y.z`, so `windows-v1.0.0` and `macos-v1.0.0` are the same release of the same
-product for two machines. The version a listener hears is what follows the `v` and nothing
-else, because the platform is a fact about which file they downloaded rather than about which
-Acter they are running.
+**A release is named by its tag, and one tag serves every platform**, amended 2026-12-06 at
+the user's asking. Tags are `vx.y.z`, and the release holds the files of every platform that
+version is released for, as `release.json` lists them. The version a listener hears is what
+follows the `v`, the same on every platform, because the platform is a fact about which file
+they downloaded rather than about which Acter they are running. A platform is left out of a
+release only when nothing it runs has changed since its last one.
 
 **A release that is not the final one says which one it is**, amended 2026-09-12 at the
-user's asking: the three numbers may be followed by a suffix, so `windows-v1.0.0-beta` is a
+user's asking: the three numbers may be followed by a suffix, so `v1.0.0-beta` is a
 release and About reads "Version 1.0.0-beta." A beta somebody downloaded is a thing they are
 running, and the version they report has to say which. The suffix is semver's own — dot
 separated runs of letters, digits and hyphens — and what it must never be mistaken for is

@@ -19,12 +19,12 @@ Planning complete, implementation starting. Development is AI-first and spec-dri
 
 Two ways, and which one you choose decides where Acter keeps its settings.
 
-**The installer** — `acter_x.y.z_x64-setup.exe` from the
+**The installer** — `Acter_x.y.z_x64-setup.exe` from the
 [releases page](https://github.com/marlon-sousa/acter/releases). It installs for your
 account only and never asks for administrator rights. Its settings live with the rest of
 your application data, in `%APPDATA%\acter\settings`.
 
-**The portable zip** — `acter-windows-vx.y.z-portable.zip`. Unpack it anywhere, including
+**The portable zip** — `acter-x.y.z-windows-x64-portable.zip`. Unpack it anywhere, including
 a USB stick, and run `acter.exe`. It keeps its settings in a `settings` folder beside the
 program, so the whole of Acter travels with the folder you put it in.
 
