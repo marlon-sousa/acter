@@ -64,7 +64,7 @@ lane's next step.
 
 **Lane 6: the Windows beta** (last: after lane 5, and possibly after 42 to 51)
 
-- 55. **Open** — The first Windows release is the 0.1 beta. Entry: [55-the-first-windows-release-is-the-0.1-beta.md](roadmap/55-the-first-windows-release-is-the-0.1-beta.md). Spec: none yet.
+- 55. **Open** — The first Windows release is 0.1.0-alpha.1. Spec: [55-releases-from-one-tag.md](specs/55-releases-from-one-tag.md)
 
 **Keyboard routing and the changed row**
 
@@ -214,7 +214,7 @@ lane's next step.
 
 ## Status board — lane 6: the Windows beta (**opened 2026-09-23**; runs last, after lane 5 and possibly after 42 to 51)
 
-- 55. **Open** — The first Windows release is the 0.1 beta. Entry: [55-the-first-windows-release-is-the-0.1-beta.md](roadmap/55-the-first-windows-release-is-the-0.1-beta.md). Spec: none yet.
+- 55. **Open** — The first Windows release is 0.1.0-alpha.1. Spec: [55-releases-from-one-tag.md](specs/55-releases-from-one-tag.md)
 
 ## Keyboard routing and the changed row — carved out of the phase 2 gate
 
