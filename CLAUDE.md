@@ -31,6 +31,31 @@ is the source of truth, and specs are written before code.
 - Design/architecture decisions (DESIGN.md, ARCHITECTURE.md, ROADMAP.md) are not
   specs: they are approved in conversation and land directly on main.
 
+## Commits
+
+- Every commit, in a PR or pushed straight to main, follows
+  [Conventional Commits](https://www.conventionalcommits.org/):
+  `type(scope): description`. Types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`,
+  `perf`, `refactor`, `revert`, `test`. A formatting-only change is a `refactor`.
+- A `feat`, a `fix` or a breaking change (`!` before the colon) ends with at least one
+  trailer, `Added:`, `Changed:`, `Fixed:` or `Removed:`, each one line of CHANGELOG.md
+  as a user reads it, or with `Changelog: none` when a user meets no change. git-cliff
+  writes a release's notes from them. For example:
+
+  ```text
+  fix(ui): press the focused control on the first Enter after the window opens
+
+  Fixed: the first Enter after the window opens presses Connect.
+  ```
+
+- The scope `windows` or `macos` means the change runs on that platform alone. Any
+  other scope, or none, is shared code, and a release must then include every platform
+  released before. Use a crate or area name otherwise: `core`, `term`, `transports`,
+  `shells`, `app`, `ui`, `e2e`, `roadmap`, `design`, `release`.
+- The `commit messages keep the convention` check enforces this on every PR. PRs are
+  merged with a merge commit, never squashed, so each commit's trailers reach main.
+- How a release is made: [docs/specs/55-releases-from-one-tag.md](docs/specs/55-releases-from-one-tag.md).
+
 ## Hard rules
 
 - Items marked **Decided** in the docs are settled. Do not relitigate them silently;
