@@ -105,6 +105,7 @@ impl SessionService {
                 drawing: None,
                 standing: None,
                 spoken: false,
+                drew_a_line: false,
                 setup,
                 self_talk: None,
                 discards_line,
@@ -283,6 +284,7 @@ struct Pump {
     /// re-emits the whole prompt, markers included, on every Tab, history recall and `Ctrl+L`.
     standing: Option<String>,
     spoken: bool,
+    drew_a_line: bool,
     /// `None` for a far end that is not being set up.
     setup: Option<String>,
     /// While `Some`, what comes back is rendered and never announced; the setup block closing or
@@ -433,17 +435,19 @@ impl Pump {
                     break;
                 }
                 Woke::Read(Some(bytes)) => {
-                    let first = !self.spoken;
-                    if first {
+                    if !self.spoken {
                         self.spoken = true;
                         self.send(SessionInput::Connection {
                             state: ConnectionState::Connected,
                         });
                     }
-                    if first {
+                    self.feed(&bytes).await;
+                    // Measured 2026-12-06: ConPTY sends bytes of its own within 100 ms of the
+                    // spawn, and a cold WSL distribution drew its first line 10.8 s later.
+                    if !self.drew_a_line && self.cursor.is_some() {
+                        self.drew_a_line = true;
                         grace = Some(self.clock.timer(self.grace));
                     }
-                    self.feed(&bytes).await;
                     self.set_up().await;
                     // Re-armed on every read; after Enter the next prompt may still be drawing,
                     // so only a key the reader is polling for settles on `far_end_settle`.
@@ -2323,7 +2327,7 @@ mod tests {
     async fn a_session_with_no_markers_is_flagged_when_the_grace_period_expires() {
         let session = Session::with_config(quick_grace()).await;
 
-        session.emit(Vec::new()).await;
+        session.emit(vec![line(1, "$ ")]).await;
         session.advance_to(100).await;
         assert!(
             !session
@@ -2350,6 +2354,35 @@ mod tests {
         assert!(
             session.events().is_empty(),
             "a far end that is still starting has had no chance to mark anything: {:?}",
+            session.events()
+        );
+    }
+
+    #[tokio::test]
+    async fn bytes_that_draw_nothing_do_not_start_the_grace_period() {
+        let session = Session::with_config(quick_grace()).await;
+        let flagged = |session: &Session| {
+            session
+                .events()
+                .contains(&SessionEvent::IntegrationUnavailable)
+        };
+
+        session.emit(Vec::new()).await;
+        session.advance_to(10_000).await;
+        assert!(
+            !flagged(&session),
+            "a cold distribution has not answered yet: {:?}",
+            session.events()
+        );
+
+        session.emit(vec![line(1, "marlon@splyt:~$ ")]).await;
+        session.advance_to(10_100).await;
+        assert!(!flagged(&session), "{:?}", session.events());
+
+        session.advance_to(10_300).await;
+        assert!(
+            flagged(&session),
+            "the grace period runs from the first line the far end drew: {:?}",
             session.events()
         );
     }
@@ -2434,7 +2467,7 @@ mod tests {
     #[tokio::test]
     async fn a_late_marker_recovers_a_flagged_session() {
         let session = Session::with_config(quick_grace()).await;
-        session.emit(Vec::new()).await;
+        session.emit(vec![line(1, "$ ")]).await;
         session.advance_to(300).await;
 
         let command_id = session.submit("late").await;
@@ -2476,8 +2509,8 @@ mod tests {
         );
         assert_eq!(
             session.rendered(),
-            "structured output",
-            "and so did echo exclusion"
+            "$ structured output",
+            "the prompt that started the grace period, and the output without its echo"
         );
     }
 
