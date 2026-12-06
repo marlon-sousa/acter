@@ -10,7 +10,9 @@ mod keybindings;
 mod spoken;
 mod system_menu;
 
-pub(crate) use autoread::{PacingAction, on_command_end, on_output, on_wake, verdict};
+pub(crate) use autoread::{
+    PacingAction, on_command_end, on_output, on_user_input, on_wake, verdict,
+};
 pub use autoread::{TextSize, measure};
 pub use boundary_tracker::{BoundaryEvent, BoundaryTracker, Region};
 pub use catalogue::{Connection, catalogue, offered};

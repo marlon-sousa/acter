@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use crate::entities::{Integration, ReadMode, UnspokenText};
-use crate::policies::{PacingAction, measure, on_command_end, on_output, on_wake};
+use crate::policies::{PacingAction, measure, on_command_end, on_output, on_user_input, on_wake};
 use crate::{
     Announcement, Clock, CommandId, ConnectionState, EventSink, ExitCode, LineId, LineRevision,
     Mode, PacingConfig, PacingState, SessionEvent, SessionState, StyleRun, Timer, join_runs,
@@ -28,6 +28,11 @@ pub enum SessionInput {
         spoken: bool,
         prompt: bool,
         runs: Vec<StyleRun>,
+    },
+    /// Speech for a row the buffer already holds as it is.
+    Speak {
+        line: LineId,
+        text: String,
     },
     FarEndLine {
         text: Option<String>,
@@ -52,6 +57,8 @@ pub enum SessionInput {
     GracePeriodExpired,
     FollowMode(bool),
     SelfTalk(bool),
+    /// A key, line or paste the user sent the far end.
+    UserInput,
     AltScreenEntered,
     AltScreenLeft,
 }
@@ -211,6 +218,7 @@ impl SessionActor {
                 prompt,
                 runs,
             } => self.output(line, revision, &text, spoken, prompt, runs),
+            SessionInput::Speak { line, text } => self.speak(line, &text),
             SessionInput::CommandEnded {
                 command_id,
                 exit_code,
@@ -244,6 +252,11 @@ impl SessionActor {
             }
             SessionInput::FollowMode(on) => self.follow_mode = on,
             SessionInput::SelfTalk(on) => self.self_talk = on,
+            SessionInput::UserInput => {
+                if let Some(active) = self.active.as_mut() {
+                    active.pacing = on_user_input(active.pacing);
+                }
+            }
             SessionInput::AltScreenEntered => {
                 let next = self.session.alt_screen_entered();
                 if next != self.session {
@@ -309,9 +322,15 @@ impl SessionActor {
             }
         }
 
-        if !spoken {
-            return;
+        if spoken {
+            self.speak(line, text);
         }
+    }
+
+    fn speak(&mut self, line: LineId, text: &str) {
+        let Some(active) = self.active.as_mut() else {
+            return;
+        };
         let separated = match active.last_line {
             Some(last) if last != line => format!("\n{text}"),
             _ => text.to_owned(),
@@ -815,6 +834,47 @@ mod tests {
             sink.rendered(),
             "chatty line\n".repeat(5),
             "going quiet never withholds text"
+        );
+    }
+
+    #[test]
+    fn a_key_the_user_sends_lets_the_answer_be_read_after_the_guard_tripped() {
+        let config = PacingConfig::default();
+        let (mut actor, clock, sink) = actor();
+        started(&mut actor);
+
+        let mut at = Duration::ZERO;
+        for _ in 0..=config.babble_limit {
+            output(
+                &mut actor, "page
+",
+            );
+            at += config.quiescence;
+            clock.advance_to(at);
+            actor.wake_pacing();
+        }
+        assert_eq!(
+            sink.announcements().last(),
+            Some(&Announcement::OutputContinues)
+        );
+
+        actor.handle(SessionInput::UserInput);
+        output(
+            &mut actor,
+            "the line the key revealed
+",
+        );
+        at += config.quiescence;
+        clock.advance_to(at);
+        actor.wake_pacing();
+
+        assert!(
+            matches!(
+                sink.announcements().last(),
+                Some(Announcement::ReadAloud { text }) if text.contains("the line the key revealed")
+            ),
+            "{:?}",
+            sink.announcements()
         );
     }
 

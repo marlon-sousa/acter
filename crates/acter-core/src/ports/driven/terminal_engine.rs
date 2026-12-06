@@ -26,6 +26,9 @@ pub trait TerminalEngine {
 pub struct Cursor {
     pub column: u16,
     pub row: u16,
+    /// Columns from the start of the wrapped line the cursor is on; `column` on a row that does
+    /// not continue the one above.
+    pub offset: u16,
     /// `gh` hides the cursor and parks it below its options, so a caret must not follow a
     /// cursor that is not visible.
     pub visible: bool,

@@ -1196,7 +1196,10 @@ so the whole policy is testable with a fake clock):
 
 **Babble guard (proposed default, configurable):** after three consecutive auto-read
 chunks within one command (e.g. watch -n1, chatty logs — every burst under threshold
-forever), announce "output continues" and go quiet unless follow mode is on.
+forever), announce "output continues" and go quiet unless follow mode is on. A key, a
+line or a paste the user sends while the command runs starts the count again, and lifts
+a guard that has already tripped: what comes back answers the user, so a pager paged
+one Enter at a time is read at every Enter.
 
 **Follow mode (Ctrl+Shift+F, default off):** the explicit override — read everything
 as it arrives, ignoring thresholds and the babble guard. Its job is intentional

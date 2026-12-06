@@ -15,9 +15,15 @@ license.workspace = true
 # an unrelated commit — so what this line now buys is the name rather than the choice. It
 # stays because the name is a promise made in three places, and `tauri.conf.json`'s
 # `mainBinaryName` says the same thing to the bundler.
+[lib]
+# No doc tests here, and running none still compiles the whole library a second time.
+doctest = false
+
 [[bin]]
 name = "acter"
 path = "src/main.rs"
+# `main.rs` holds no tests, and a test build of it compiles and links all of Tauri again.
+test = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -87,12 +93,6 @@ portable = []
 # `#[tokio::test]` for the system clock adapter, the one place real time is touched.
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tauri = { version = "2", features = ["test"] }
-# Protocol-binding generator (tests/protocol_bindings.rs): renders acter-core's IPC
-# types to their TypeScript mirror. acter-core and serde_json are normal dependencies
-# since A3 (see [dependencies]); specta stays test-only — nothing at runtime exports types.
-specta = "2.0.0-rc.25"
-specta-serde = "0.0.12"
-specta-typescript = "0.0.12"
 
 [lints]
 workspace = true

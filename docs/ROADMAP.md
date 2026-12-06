@@ -129,6 +129,8 @@ lane's next step.
 - 22.13. **Done** — B4.10, an echo whose last characters arrived as a settlement. Spec: [b4.10-an-echo-that-scrolled-as-it-finished.md](specs/b4.10-an-echo-that-scrolled-as-it-finished.md)
 - 22.14. **Open** — A marked cmd session grows one empty block after its first command. Entry: [22.14-marked-cmd-session-grows-one-empty.md](roadmap/22.14-marked-cmd-session-grows-one-empty.md). Spec: none yet.
 - 22.15. **Done** — a flood in an unintegrated session took the prompt with it.
+- 22.16. **Done** — a line a pager reveals at Enter was not read. Spec: [22.16-a-line-a-pager-reveals-is-read.md](specs/22.16-a-line-a-pager-reveals-is-read.md)
+- 22.17. **Done** — a row as wide as the screen was glued to a pager's prompt, and read one Enter late. Spec: [22.16-a-line-a-pager-reveals-is-read.md](specs/22.16-a-line-a-pager-reveals-is-read.md)
 - 23. **Split into three entries 2026-08-23** — B5, the shell adapters.
 - 23.1. **Done** — B5.1, the `ShellAdapter` port, with cmd behind it. Spec: [b5.1-shell-adapter-port.md](specs/b5.1-shell-adapter-port.md)
 - 23.2. **Done** — B5.2, the PowerShell adapter. Spec: [b5.2-powershell-adapter.md](specs/b5.2-powershell-adapter.md)
@@ -167,6 +169,7 @@ lane's next step.
 - 47. **Done** — A password is asked for before the server says it takes one. Spec: [fixes-before-the-0.1-beta.md](specs/fixes-before-the-0.1-beta.md).
 - 48. **Open** — A question nobody will answer parks a thread for good. Entry: [48-an-abandoned-question-parks-a-thread-for-good.md](roadmap/48-an-abandoned-question-parks-a-thread-for-good.md). Spec: none yet.
 - 51. **Open** — Four tests and fakes claim more than they check. Entry: [51-four-tests-and-fakes-claim-more-than-they-check.md](roadmap/51-four-tests-and-fakes-claim-more-than-they-check.md). Spec: none yet.
+- 56. **Done** — acter-core spawned the session's tasks itself, and only built inside the workspace. Spec: [56-acter-core-starts-no-task.md](specs/56-acter-core-starts-no-task.md)
 
 ## Status board — lane 3: macOS (**opened 2026-08-31**; may run parallel to lanes 1 and 2)
 
@@ -230,6 +233,7 @@ lane's next step.
 - 28.12. **Done** — Ctrl+C at an idle prompt says a command failed. Spec: [fixes-before-the-0.1-beta.md](specs/fixes-before-the-0.1-beta.md).
 - 28.13. **Open** — After a listing Tab typed without a pause, the field holds the candidates. Entry: [28.13-a-listing-tab-typed-without-a-pause-loses-the-line.md](roadmap/28.13-a-listing-tab-typed-without-a-pause-loses-the-line.md). Spec: none yet.
 - 28.14. **Open** — A line submitted with Ctrl+J or Ctrl+O gets no heading. Entry: [28.14-ctrl-j-and-ctrl-o-submit-without-a-heading.md](roadmap/28.14-ctrl-j-and-ctrl-o-submit-without-a-heading.md). Spec: none yet.
+- 28.15. **Done** — in far-end mode, Enter at a pager opened a block with a heading nobody typed. Spec: [22.16-a-line-a-pager-reveals-is-read.md](specs/22.16-a-line-a-pager-reveals-is-read.md)
 - 29. **Open** — A program that is waiting says so. Entry: [29-program-waiting-says-so.md](roadmap/29-program-waiting-says-so.md). Spec: none yet.
 - 30. **Closed 2026-09-02** — measured, and the answer went into 28. Entry: [30-a-widget-selection-is-visible-to-a-text-diff.md](roadmap/30-a-widget-selection-is-visible-to-a-text-diff.md).
 

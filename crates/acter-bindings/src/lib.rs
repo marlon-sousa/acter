@@ -1,8 +1,5 @@
-//! Generator and drift guard: writes `ui/src/protocol.ts` from the `acter-core` IPC types, and
-//! CI fails on a `git diff` of the result.
-
-use std::fs;
-use std::path::PathBuf;
+//! Policy: renders `ui/src/protocol.ts` from the `acter-core` IPC types; its test writes the file,
+//! and CI fails on a `git diff` of the result.
 
 use acter_core::{
     AttemptId, CommandId, ConnectAnswer, ConnectQuestion, ConnectStep, Connectable, Connected,
@@ -13,14 +10,12 @@ use acter_core::{
 use specta::Types;
 use specta_typescript::Typescript;
 
-const BINDINGS_PATH: &str = "../../ui/src/protocol.ts";
-
 const HEADER: &str = "\
 // GENERATED — do not edit by hand.
 // Source of truth: acter-core IPC types (crates/acter-core/src/entities/).
-// Regenerate: cargo test -p acter-app --test protocol_bindings";
+// Regenerate: cargo test -p acter-bindings";
 
-fn render() -> String {
+pub fn render() -> String {
     // A type no other registered type references, such as `LineOwner` or `SetUp`, is emitted
     // only because it is registered here.
     let types = Types::default()
@@ -58,14 +53,20 @@ fn render() -> String {
         .expect("protocol types must export to TypeScript")
 }
 
-fn bindings_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(BINDINGS_PATH)
-}
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
 
-#[test]
-fn protocol_bindings_are_up_to_date() {
-    let generated = render();
-    // Written as rendered, LF, because .gitattributes pins the file to LF.
-    fs::write(bindings_path(), generated.as_bytes())
-        .expect("ui/src/protocol.ts must be writable by the generator");
+    use super::*;
+
+    const BINDINGS_PATH: &str = "../../ui/src/protocol.ts";
+
+    #[test]
+    fn protocol_bindings_are_up_to_date() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(BINDINGS_PATH);
+        // Written as rendered, LF, because .gitattributes pins the file to LF.
+        fs::write(path, render().as_bytes())
+            .expect("ui/src/protocol.ts must be writable by the generator");
+    }
 }

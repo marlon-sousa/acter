@@ -131,7 +131,7 @@ impl Version {
 }
 
 pub fn run() {
-    // Sessions spawn tasks and arm timers, so the state must be built inside Tauri's runtime.
+    // The clock arms its timers with `tokio::spawn`, so the state must be built inside Tauri's runtime.
     let runtime = tauri::async_runtime::handle();
     let state = {
         let _entered = runtime.inner().enter();
@@ -309,13 +309,17 @@ impl Shells {
         transport: Box<dyn Transport>,
         facts: ShellFacts,
     ) -> Arc<dyn SessionApi> {
-        Arc::new(SessionService::start(
+        let session = SessionService::start(
             transport,
             Box::new(AlacrittyEngine::new(COLUMNS, SCREEN_LINES)),
             Arc::clone(&self.clock),
             PacingConfig::default(),
             facts,
-        ))
+        )
+        .run_on(|running| {
+            tauri::async_runtime::spawn(running);
+        });
+        Arc::new(session)
     }
 
     fn ssh(

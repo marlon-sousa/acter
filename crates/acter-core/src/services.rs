@@ -7,4 +7,4 @@ mod session;
 
 pub use connect::ConnectService;
 pub use conversation::Conversation;
-pub use session::SessionService;
+pub use session::{SessionLoop, SessionService, SessionStart};
