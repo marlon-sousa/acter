@@ -626,8 +626,8 @@ impl RealSession {
     /// the setup line.
     async fn wsl() -> Self {
         let adapter = Wsl::new(WSL, WindowsMachine::new().login_shell(None).as_deref());
-        // A WSL distribution takes seconds to start, so a 200 ms grace flags the session
-        // before bash draws a prompt.
+        // Measured 2026-12-06: the setup's first marker came back 21 to 83 ms after the line
+        // went out, too close to a 200 ms grace to test against.
         let session = Self::adapted(&adapter, PacingConfig::default().integration_grace);
         session.set_up(&bash_setup()).await;
         session

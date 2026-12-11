@@ -40,7 +40,6 @@ lane's next step.
 - 22.11. **Open** — Caret text from an unclaimed device-query reply still reaches the buffer past the injection point. Entry: [22.11-device-query-reply-reaches-command-line.md](roadmap/22.11-device-query-reply-reaches-command-line.md). Spec: none yet.
 - 22.14. **Open** — A marked cmd session grows one empty block after its first command. Entry: [22.14-marked-cmd-session-grows-one-empty.md](roadmap/22.14-marked-cmd-session-grows-one-empty.md). Spec: none yet.
 - 23.7. **Open** — A session that is starting says nothing while it starts. Entry: [23.7-session-starting-says-nothing-while-starts.md](roadmap/23.7-session-starting-says-nothing-while-starts.md). Spec: none yet.
-- 23.10. **Open** — A cold WSL start outruns the five-second grace period. Entry: [23.10-cold-wsl-start-outruns-five-second.md](roadmap/23.10-cold-wsl-start-outruns-five-second.md). Spec: none yet.
 - 23.14. **Open** — In busybox sh, the markers cost the line editor sixteen columns it does not have. Entry: [23.14-busybox-markers-cost-sixteen-columns.md](roadmap/23.14-busybox-markers-cost-sixteen-columns.md). Spec: none yet.
 - 23.17. **Open** — A fresh zsh account meets an interactive wizard, and Acter's setup line answers it. Entry: [23.17-fresh-zsh-account-meets-a-wizard.md](roadmap/23.17-fresh-zsh-account-meets-a-wizard.md). Spec: none yet.
 - 27.2. **Open** — A connection that waits for a person can be hung up on while it waits. Entry: [27.2-connection-waits-for-person-can-be.md](roadmap/27.2-connection-waits-for-person-can-be.md). Spec: none yet.
@@ -141,7 +140,7 @@ lane's next step.
 - 23.7. **Open** — A session that is starting says nothing while it starts. Entry: [23.7-session-starting-says-nothing-while-starts.md](roadmap/23.7-session-starting-says-nothing-while-starts.md). Spec: none yet.
 - 23.8. **Done** — B5.5, the distribution says what shell it runs. Spec: [b5.5-the-distribution-says-what-shell-it-runs.md](specs/b5.5-the-distribution-says-what-shell-it-runs.md)
 - 23.9. **Done** — B5.7, what this machine actually has, and who signed it. Spec: [b5.7-what-this-machine-actually-has.md](specs/b5.7-what-this-machine-actually-has.md)
-- 23.10. **Open** — A cold WSL start outruns the five-second grace period. Entry: [23.10-cold-wsl-start-outruns-five-second.md](roadmap/23.10-cold-wsl-start-outruns-five-second.md). Spec: none yet.
+- 23.10. **Done** — A cold WSL start outruns the five-second grace period. Spec: [23.10-the-grace-period-starts-when-the-shell-draws.md](specs/23.10-the-grace-period-starts-when-the-shell-draws.md)
 - 23.11. **Done** — B9.5 removed the ordering all four failures came from. Spec: [b9.5-the-session-is-set-up-after-it-is-established.md](specs/b9.5-the-session-is-set-up-after-it-is-established.md)
 - 23.12. **Done** — B9.6 quieted the window Acter talks to itself in. Spec: [b9.6-verdicts-in-sh-and-nothing-read-aloud-at-connect.md](specs/b9.6-verdicts-in-sh-and-nothing-read-aloud-at-connect.md)
 - 23.15. **Done** — B9.6 asked it to. Spec: [b9.6-verdicts-in-sh-and-nothing-read-aloud-at-connect.md](specs/b9.6-verdicts-in-sh-and-nothing-read-aloud-at-connect.md)
