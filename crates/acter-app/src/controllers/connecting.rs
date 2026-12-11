@@ -168,6 +168,45 @@ mod tests {
         fn requested_at_launch(&self) -> Option<acter_core::LaunchRequest> {
             None
         }
+
+        fn drivers(&self) -> acter_core::DriversSnapshot {
+            acter_core::DriversSnapshot {
+                active: Vec::new(),
+                addable: Vec::new(),
+                warn_custom_driver_unverified: true,
+            }
+        }
+
+        fn remove_builtin_driver(
+            &self,
+            _driver: acter_core::BuiltinDriver,
+        ) -> Result<String, String> {
+            unreachable!("this controller manages no drivers")
+        }
+
+        fn add_builtin_driver(&self, _driver: acter_core::BuiltinDriver) -> Result<String, String> {
+            unreachable!("this controller manages no drivers")
+        }
+
+        fn add_custom_driver(&self, _driver: acter_core::CustomDriver) -> Result<String, String> {
+            unreachable!("this controller manages no drivers")
+        }
+
+        fn update_custom_driver(
+            &self,
+            _previous_name: &str,
+            _driver: acter_core::CustomDriver,
+        ) -> Result<String, String> {
+            unreachable!("this controller manages no drivers")
+        }
+
+        fn remove_custom_driver(&self, _name: &str) -> Result<String, String> {
+            unreachable!("this controller manages no drivers")
+        }
+
+        fn acknowledge_custom_driver_warning(&self) -> Result<(), String> {
+            unreachable!("this controller manages no drivers")
+        }
     }
 
     fn connecting(fake: Fake) -> Connecting {

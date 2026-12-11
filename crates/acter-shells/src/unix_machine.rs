@@ -59,6 +59,14 @@ impl ThisComputer for UnixMachine {
             None => passwd_shell().map(|shell| name_of(&shell)),
         }
     }
+
+    fn git_bash(&self) -> Option<ShellInstall> {
+        None
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.is_file()
+    }
 }
 
 fn offered(listed: &str, mine: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Vec<LoginShell> {

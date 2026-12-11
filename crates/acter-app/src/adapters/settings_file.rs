@@ -8,8 +8,8 @@ use std::sync::RwLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use acter_core::{
-    AcceptedHostKey, ConnectionStore, HostKeyOrigin, HostKeyStore, SavedConnection,
-    StoredConnections, StoredSettings, same_name,
+    AcceptedHostKey, BuiltinDriver, ConnectionStore, CustomDriver, DriverStore, HostKeyOrigin,
+    HostKeyStore, SavedConnection, StoredConnections, StoredSettings, same_name,
 };
 use tempfile::NamedTempFile;
 
@@ -170,6 +170,87 @@ impl ConnectionStore for Settings {
     fn stop_offering_to_save(&self) -> Result<(), String> {
         self.change("record that preference", |document| {
             document.offer_to_save = false;
+        })
+    }
+}
+
+impl DriverStore for Settings {
+    fn removed_builtins(&self) -> Vec<BuiltinDriver> {
+        self.document
+            .read()
+            .expect("the settings lock")
+            .removed_drivers
+            .clone()
+    }
+
+    fn custom_drivers(&self) -> Vec<CustomDriver> {
+        self.document
+            .read()
+            .expect("the settings lock")
+            .custom_drivers
+            .clone()
+    }
+
+    fn warn_custom_driver_unverified(&self) -> bool {
+        self.document
+            .read()
+            .expect("the settings lock")
+            .warn_custom_driver_unverified
+    }
+
+    fn remove_builtin(&self, driver: BuiltinDriver) -> Result<(), String> {
+        self.change("remove the built-in driver", |document| {
+            if !document.removed_drivers.contains(&driver) {
+                document.removed_drivers.push(driver);
+            }
+        })
+    }
+
+    fn restore_builtin(&self, driver: BuiltinDriver) -> Result<(), String> {
+        self.change("restore the built-in driver", |document| {
+            document.removed_drivers.retain(|kept| *kept != driver);
+        })
+    }
+
+    fn add_custom(&self, driver: CustomDriver) -> Result<(), String> {
+        self.change("add the custom driver", |document| {
+            if let Some(at) = document
+                .custom_drivers
+                .iter()
+                .position(|kept| same_name(&kept.name, &driver.name))
+            {
+                document.custom_drivers[at] = driver;
+            } else {
+                document.custom_drivers.push(driver);
+            }
+        })
+    }
+
+    fn update_custom(&self, previous_name: &str, driver: CustomDriver) -> Result<(), String> {
+        self.change("update the custom driver", |document| {
+            if let Some(at) = document
+                .custom_drivers
+                .iter()
+                .position(|kept| same_name(&kept.name, previous_name))
+            {
+                document.custom_drivers[at] = driver;
+            } else {
+                document.custom_drivers.push(driver);
+            }
+        })
+    }
+
+    fn remove_custom(&self, name: &str) -> Result<(), String> {
+        self.change("remove the custom driver", |document| {
+            document
+                .custom_drivers
+                .retain(|kept| !same_name(&kept.name, name));
+        })
+    }
+
+    fn acknowledge_custom_driver_warning(&self) -> Result<(), String> {
+        self.change("record that preference", |document| {
+            document.warn_custom_driver_unverified = false;
         })
     }
 }
@@ -559,5 +640,53 @@ mod tests {
         assert_eq!(at(1_709_164_800), "2024-02-29");
         assert_eq!(at(1_709_251_200), "2024-03-01");
         assert_eq!(at(951_782_400), "2000-02-29");
+    }
+
+    #[test]
+    fn removed_builtins_custom_drivers_and_warning_consent_survive_reopen() {
+        let at = TempDir::new().expect("a directory for the test");
+        let first = settings(&at);
+        first
+            .remove_builtin(BuiltinDriver::GitBash)
+            .expect("removes built-in");
+        first
+            .add_custom(CustomDriver {
+                name: "Nushell".to_owned(),
+                program: r"C:\bin\nu.exe".to_owned(),
+                protocol: acter_core::ShellProtocol::Plain,
+            })
+            .expect("adds custom driver");
+        first
+            .acknowledge_custom_driver_warning()
+            .expect("acknowledges warning");
+
+        let reopened = settings(&at);
+        assert_eq!(reopened.removed_builtins(), vec![BuiltinDriver::GitBash]);
+        assert_eq!(reopened.custom_drivers().len(), 1);
+        assert_eq!(reopened.custom_drivers()[0].name, "Nushell");
+        assert!(!reopened.warn_custom_driver_unverified());
+
+        reopened
+            .update_custom(
+                "nushell",
+                CustomDriver {
+                    name: "BusyBox".to_owned(),
+                    program: r"C:\bin\busybox.exe".to_owned(),
+                    protocol: acter_core::ShellProtocol::Sh,
+                },
+            )
+            .expect("updates custom driver");
+        reopened
+            .restore_builtin(BuiltinDriver::GitBash)
+            .expect("restores built-in");
+
+        let final_open = settings(&at);
+        assert!(final_open.removed_builtins().is_empty());
+        assert_eq!(final_open.custom_drivers()[0].name, "BusyBox");
+
+        final_open
+            .remove_custom("busybox")
+            .expect("removes custom driver");
+        assert!(settings(&at).custom_drivers().is_empty());
     }
 }

@@ -4,6 +4,7 @@
 mod autoread;
 mod boundary_tracker;
 mod catalogue;
+mod drivers;
 mod far_end_row;
 mod key_bytes;
 mod keybindings;
@@ -16,6 +17,7 @@ pub(crate) use autoread::{
 pub use autoread::{TextSize, measure};
 pub use boundary_tracker::{BoundaryEvent, BoundaryTracker, Region};
 pub use catalogue::{Connection, catalogue, offered};
+pub use drivers::{capabilities_of_builtin, capabilities_of_protocol, offered_drivers};
 pub use far_end_row::{Anchor, Caret, FarEndAnswer, Keystroke, RowChange, far_end_row};
 pub use key_bytes::key_bytes;
 pub use keybindings::{Binding, binding_for};

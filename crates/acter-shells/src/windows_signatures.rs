@@ -45,22 +45,48 @@ impl WindowsTrust {
 
 impl Signatures for WindowsTrust {
     fn verdict(&self, program: &Path) -> Verdict {
-        let stamp = stamp(program);
-        if let Some(remembered) = self.recall(program, stamp) {
+        let target = follow_links(program);
+        let stamp = stamp(&target);
+        if let Some(remembered) = self.recall(&target, stamp) {
             return remembered;
         }
-        let verdict = trust::verify(program);
+        let verdict = trust::verify(&target);
         if let Some(stamp) = stamp {
             self.remembered
                 .lock()
                 .expect("signature cache poisoned")
-                .insert(program.to_path_buf(), (stamp, verdict.clone()));
+                .insert(target, (stamp, verdict.clone()));
         }
         verdict
     }
 
     fn known(&self, program: &Path) -> Option<Verdict> {
-        self.recall(program, stamp(program))
+        let target = follow_links(program);
+        self.recall(&target, stamp(&target))
+    }
+}
+
+/// Resolve execution aliases and filesystem symlinks before reading metadata or checking trust.
+fn follow_links(program: &Path) -> PathBuf {
+    let resolved = alias::target(program)
+        .map(|link| link.program)
+        .unwrap_or_else(|| program.to_path_buf());
+    match std::fs::canonicalize(&resolved) {
+        Ok(canonical) => strip_verbatim(&canonical),
+        Err(_) => resolved,
+    }
+}
+
+fn strip_verbatim(path: &Path) -> PathBuf {
+    let Some(raw) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path.to_path_buf()
     }
 }
 
@@ -266,5 +292,41 @@ mod tests {
     #[test]
     fn nothing_is_known_about_a_file_nobody_has_checked() {
         assert_eq!(WindowsTrust::new().known(&cmd()), None);
+    }
+
+    #[test]
+    fn verbatim_prefixes_are_stripped_to_win32_paths() {
+        assert_eq!(
+            strip_verbatim(Path::new(r"\\?\C:\Windows\System32\cmd.exe")),
+            PathBuf::from(r"C:\Windows\System32\cmd.exe")
+        );
+        assert_eq!(
+            strip_verbatim(Path::new(r"\\?\UNC\server\share\bin\bash.exe")),
+            PathBuf::from(r"\\server\share\bin\bash.exe")
+        );
+        assert_eq!(
+            strip_verbatim(Path::new(r"C:\Program Files\Git\bin\bash.exe")),
+            PathBuf::from(r"C:\Program Files\Git\bin\bash.exe")
+        );
+    }
+
+    #[test]
+    fn a_symlink_to_a_trusted_shell_is_verified_through_its_target() {
+        let link = scratch("cmd-link.exe");
+        let _ = std::fs::remove_file(&link);
+        if let Err(err) = std::os::windows::fs::symlink_file(cmd(), &link) {
+            eprintln!("skipping symlink verification test without symlink privilege: {err}");
+            return;
+        }
+
+        let trust = WindowsTrust::new();
+        assert_eq!(
+            trust.verdict(&link),
+            Verdict::Trusted {
+                signer: Signer::Microsoft
+            }
+        );
+        assert!(trust.known(&link).is_some());
+        let _ = std::fs::remove_file(&link);
     }
 }

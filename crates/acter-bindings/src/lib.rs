@@ -2,10 +2,11 @@
 //! and CI fails on a `git diff` of the result.
 
 use acter_core::{
-    AttemptId, CommandId, ConnectAnswer, ConnectQuestion, ConnectStep, Connectable, Connected,
-    ConnectionKind, ConnectionState, ExitCode, Key, KeyAck, KeyPress, LaunchRequest, LineId,
-    LineOwner, LineRevision, MenuAction, Mode, ProfileId, SavedConnections, SavedRow, SessionEvent,
-    SessionId, SetUp, SubmitAck, Variant,
+    AttemptId, BuiltinDriver, CommandId, ConnectAnswer, ConnectQuestion, ConnectStep, Connectable,
+    Connected, ConnectionKind, ConnectionState, CustomDriver, DriverCapabilities, DriverEntry,
+    DriverId, DriverTargetKind, DriversSnapshot, ExitCode, Key, KeyAck, KeyPress, LaunchRequest,
+    LineId, LineOwner, LineRevision, MarkerSupport, MenuAction, Mode, ProfileId, SavedConnections,
+    SavedRow, SessionEvent, SessionId, SetUp, ShellProtocol, SubmitAck, Variant,
 };
 use specta::Types;
 use specta_typescript::Typescript;
@@ -37,6 +38,15 @@ pub fn render() -> String {
         .register::<Connected>()
         .register::<ProfileId>()
         .register::<ConnectionKind>()
+        .register::<ShellProtocol>()
+        .register::<BuiltinDriver>()
+        .register::<MarkerSupport>()
+        .register::<DriverTargetKind>()
+        .register::<DriverCapabilities>()
+        .register::<CustomDriver>()
+        .register::<DriverId>()
+        .register::<DriverEntry>()
+        .register::<DriversSnapshot>()
         .register::<ConnectStep>()
         .register::<ConnectQuestion>()
         .register::<ConnectAnswer>()

@@ -2,7 +2,7 @@
 //!
 //! The only module in this crate that starts a process; its tests must not start `wsl.exe`.
 
-use std::env::{var_os, vars_os};
+use std::env::var_os;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,8 +16,6 @@ use which::which_all;
 
 use crate::wsl::distributions::{decode_utf16le, distributions};
 use crate::wsl::login_shell;
-
-mod roots;
 
 /// `-q` drops the header line and the `(Default)` suffix, leaving one bare name per line.
 const LIST: (&str, [&str; 2]) = ("wsl.exe", ["-l", "-q"]);
@@ -83,22 +81,22 @@ impl ThisComputer for WindowsMachine {
             };
             keep(&mut found, resolve(&candidate, standing));
         }
-        for candidate in roots::known(program) {
+        for candidate in standard_locations(program) {
             keep(&mut found, resolve(&candidate, PathStanding::Absent));
         }
-        for (candidate, version) in roots::registered(program) {
-            keep(
-                &mut found,
-                resolve(&candidate, PathStanding::Absent).map(|install| ShellInstall {
-                    provenance: match install.provenance {
-                        Provenance::Indeterminable => Provenance::Registry { version },
-                        known => known,
-                    },
-                    ..install
-                }),
-            );
-        }
         found
+    }
+
+    fn git_bash(&self) -> Option<ShellInstall> {
+        git_bash_from(
+            on_path("git.exe"),
+            var_os("ProgramFiles").map(PathBuf::from),
+        )
+        .and_then(|path| resolve(&path, PathStanding::Absent))
+    }
+
+    fn file_exists(&self, path: &Path) -> bool {
+        path.is_file()
     }
 
     /// `None` when `wsl.exe` cannot start, the answer is not a shell name, or `PATIENCE` passes.
@@ -277,10 +275,75 @@ fn refusal(stdout: &[u8], stderr: &[u8]) -> String {
     }
 }
 
-fn environment() -> Vec<(String, PathBuf)> {
-    vars_os()
-        .filter_map(|(name, value)| Some((name.to_str()?.to_uppercase(), PathBuf::from(value))))
-        .collect()
+fn standard_locations(program: &str) -> Vec<PathBuf> {
+    let name = Path::new(program)
+        .file_name()
+        .map(|file| file.to_string_lossy().to_ascii_lowercase());
+    let Some(name) = name else {
+        return Vec::new();
+    };
+    let system32 = || var_os("SystemRoot").map(|root| PathBuf::from(root).join("System32"));
+    match name.as_str() {
+        "cmd.exe" | "cmd" => system32()
+            .map(|dir| dir.join("cmd.exe"))
+            .into_iter()
+            .collect(),
+        "powershell.exe" | "powershell" => system32()
+            .map(|dir| {
+                dir.join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe")
+            })
+            .into_iter()
+            .collect(),
+        "pwsh.exe" | "pwsh" => var_os("ProgramFiles")
+            .map(|root| {
+                PathBuf::from(root)
+                    .join(POWERSHELL)
+                    .join("7")
+                    .join("pwsh.exe")
+            })
+            .into_iter()
+            .collect(),
+        "wsl.exe" | "wsl" => system32()
+            .map(|dir| dir.join("wsl.exe"))
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn git_bash_from(git_on_path: Vec<PathBuf>, program_files: Option<PathBuf>) -> Option<PathBuf> {
+    for git in git_on_path {
+        let Some(dir) = git.parent() else {
+            continue;
+        };
+        if dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("bin"))
+        {
+            let sibling = dir.join("bash.exe");
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+        }
+        if let Some(root) = dir.parent() {
+            let bin = root.join("bin").join("bash.exe");
+            if bin.is_file() {
+                return Some(bin);
+            }
+            if let Some(grand_root) = root.parent() {
+                let bin = grand_root.join("bin").join("bash.exe");
+                if bin.is_file() {
+                    return Some(bin);
+                }
+            }
+        }
+    }
+    program_files
+        .map(|root| root.join("Git").join("bin").join("bash.exe"))
+        .filter(|path| path.is_file())
 }
 
 #[cfg(test)]
@@ -489,5 +552,51 @@ mod tests {
 
         assert!(spoken.ends_with('.'));
         assert!(spoken.ends_with("It gave no reason."));
+    }
+
+    #[test]
+    fn git_bash_resolves_from_git_on_path_before_default_root() {
+        let base = std::env::temp_dir().join("acter-git-bash-probe-test");
+        let _ = std::fs::remove_dir_all(&base);
+        let cmd_dir = base.join("Git").join("cmd");
+        let bin_dir = base.join("Git").join("bin");
+        let pf_bin = base.join("ProgramFiles").join("Git").join("bin");
+        std::fs::create_dir_all(&cmd_dir).unwrap();
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&pf_bin).unwrap();
+        let git_exe = cmd_dir.join("git.exe");
+        let path_bash = bin_dir.join("bash.exe");
+        let default_bash = pf_bin.join("bash.exe");
+        std::fs::write(&git_exe, b"").unwrap();
+        std::fs::write(&path_bash, b"").unwrap();
+        std::fs::write(&default_bash, b"").unwrap();
+
+        assert_eq!(
+            git_bash_from(vec![git_exe], Some(base.join("ProgramFiles"))),
+            Some(path_bash)
+        );
+        assert_eq!(
+            git_bash_from(Vec::new(), Some(base.join("ProgramFiles"))),
+            Some(default_bash)
+        );
+        assert_eq!(git_bash_from(Vec::new(), Some(base.join("Missing"))), None);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn file_exists_distinguishes_files_from_directories_and_missing_paths() {
+        let base = std::env::temp_dir().join("acter-file-exists-test");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let file = base.join("tool.exe");
+        std::fs::write(&file, b"").unwrap();
+
+        let machine = WindowsMachine::new();
+        assert!(machine.file_exists(&file));
+        assert!(!machine.file_exists(&base));
+        assert!(!machine.file_exists(&base.join("absent.exe")));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

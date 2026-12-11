@@ -1,7 +1,7 @@
 //! Port (driven): what this computer has — its WSL distributions, the shells an account may
 //! log in to, the files a program name resolves to, and the shell a far end's account runs.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
@@ -25,6 +25,12 @@ pub trait ThisComputer: Send + Sync {
     /// `None` means nothing could be learned; implementers answer within a deadline, because
     /// this is asked before the session's first prompt.
     fn login_shell(&self, distribution: Option<&str>) -> Option<String>;
+
+    /// Standard Git Bash install on Windows; `None` on other platforms or when absent.
+    fn git_bash(&self) -> Option<ShellInstall>;
+
+    /// Whether a user-configured driver path exists on disk.
+    fn file_exists(&self, path: &Path) -> bool;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

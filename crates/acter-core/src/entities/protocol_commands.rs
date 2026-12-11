@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{CommandId, ConnectionKind, SessionId, SetUp};
+use crate::{CommandId, ConnectionKind, DriverId, SessionId, SetUp};
 
 /// The immediate answer to `submit_command`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -64,7 +64,9 @@ pub struct Connected {
 #[serde(tag = "profile")]
 pub enum ProfileId {
     /// `Wsl` here means whatever distribution WSL calls the default.
-    Shell { kind: ConnectionKind },
+    Shell {
+        kind: ConnectionKind,
+    },
     /// One install, carrying the file discovery resolved, so the file verified is the file
     /// started.
     Install {
@@ -75,16 +77,25 @@ pub enum ProfileId {
         provenance: Option<String>,
     },
     /// Spelled as `wsl.exe -l -q` spelled it.
-    Distribution { name: String },
+    Distribution {
+        name: String,
+    },
     /// A program named by `ACTER_SHELL`.
-    Program { program: String },
+    Program {
+        program: String,
+    },
     Ssh {
         host: String,
         port: u16,
         user: String,
     },
     /// A built-in scenario name or a transcript path; debug builds only.
-    Scripted { name: String },
+    Scripted {
+        name: String,
+    },
+    Driver {
+        id: DriverId,
+    },
 }
 
 impl ProfileId {
@@ -113,6 +124,7 @@ impl ProfileId {
             }
             Self::Program { program } => named(program),
             Self::Scripted { name } => format!("Scripted: {name}"),
+            Self::Driver { id } => id.label(),
         }
     }
 }

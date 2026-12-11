@@ -16,6 +16,8 @@ export type Announcement = { kind: "ReadAloud"; text: string } |
 /**  Minted per attempt, so an answer to an abandoned dialog never resolves a newer attempt. */
 export type AttemptId = number;
 
+export type BuiltinDriver = "Cmd" | "WindowsPowerShell" | "PowerShellSeven" | "GitBash" | "Wsl" | "Terminal" | "Ssh";
+
 export type Colour = 
 /**  One of the sixteen palette colours, 0 to 15. */
 { kind: "Named"; index: number } | 
@@ -119,6 +121,39 @@ export type ConnectionState =
 /**  Started, and nothing has arrived from the far end yet. */
 "Connecting" | "Connected" | "Reconnecting" | "Disconnected";
 
+export type CustomDriver = {
+	name: string,
+	program: string,
+	protocol: ShellProtocol,
+};
+
+export type DriverCapabilities = {
+	markers: MarkerSupport,
+	launch_env: boolean,
+	probes_far_end_shell: boolean,
+	target_kind: DriverTargetKind,
+};
+
+export type DriverEntry = {
+	id: DriverId,
+	label: string,
+	available: boolean,
+	program: string | null,
+	instructions: string | null,
+	capabilities: DriverCapabilities,
+	protocol: ShellProtocol | null,
+};
+
+export type DriverId = { driver: "Builtin"; builtin: BuiltinDriver } | { driver: "Custom"; name: string };
+
+export type DriverTargetKind = "None" | "WslDistribution" | "Ssh" | "MacosShell";
+
+export type DriversSnapshot = {
+	active: DriverEntry[],
+	addable: DriverEntry[],
+	warn_custom_driver_unverified: boolean,
+};
+
 export type ExitCode = number;
 
 /**
@@ -182,6 +217,8 @@ export type LineRevision =
  */
 "Settled";
 
+export type MarkerSupport = "None" | "PromptAndCommandLine" | "PromptCommandLineAndExitCode" | "Full" | "ProbedAtConnect";
+
 export type MenuAction = 
 /**  Opens the saved connections. */
 "Connect" | 
@@ -213,7 +250,7 @@ provenance: string | null } |
 /**  A program named by `ACTER_SHELL`. */
 { profile: "Program"; program: string } | { profile: "Ssh"; host: string; port: number; user: string } | 
 /**  A built-in scenario name or a transcript path; debug builds only. */
-{ profile: "Scripted"; name: string };
+{ profile: "Scripted"; name: string } | { profile: "Driver"; id: DriverId };
 
 /**  The saved connections resolved against this machine, as the Connect dialog lists them. */
 export type SavedConnections = {
@@ -297,6 +334,9 @@ export type SessionId = number;
 export type SetUp = 
 /**  Ask, unless told not to about this shell, then send the line. */
 "Yes" | "No";
+
+/**  Which communication protocol Acter uses for a shell or custom executable. */
+export type ShellProtocol = "Cmd" | "PowerShell" | "Bash" | "Zsh" | "Sh" | "Plain";
 
 /**  A `None` colour is the terminal's own default. */
 export type Style = {
