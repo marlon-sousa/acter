@@ -264,6 +264,18 @@ conversation 2026-09-12 with spec
   still the shape settings will take when there are settings worth inheriting. Entry 26 built
   none of it: a saved connection holds the two settings a session actually has, because
   settings nothing reads are settings nothing tests.
+- **Amended 2026-12-11 — merged `Defaults + Overrides`, offline editing, and missing
+  drivers:**
+  - `Settings → Defaults` holds baseline behavioral settings (shell integration/markers,
+    22.7 pager disabling, initial key owner); saved connections persist only explicit
+    overrides over those defaults, so changing a default flows to every inheriting
+    connection.
+  - **Connect** keeps its fast alphabetical saved-connections list (`open → arrow → Enter`)
+    and gains an **Edit** button to modify a saved connection's categories directly on disk
+    without connecting first. `File → Save connection` remains for saving an ad-hoc live
+    session or runtime overrides.
+  - Saved connections whose driver or executable went missing remain listed as
+    `(not available)` with a spoken explanation so they can still be edited or forgotten.
 - A **session** is an instance of a saved connection and can override settings further at
   runtime via a per-session configuration screen.
 - **Tabs are coming:** each tab is one session. (Non-visual tab navigation UX is an
@@ -431,11 +443,12 @@ native design and stops being true.
 
 Two menus, and no more until something earns one:
 
-- **File** — Connect (see below), New connection, Save connection, Exit. The last two
-  arrived with entry 26: Connect is the list of connections the user saved, New connection
-  opens the list of kinds Connect used to open, and Save connection names the session that
-  is running. Neither takes a global shortcut on Windows, because which keystroke Acter
-  claims is a keystroke-map decision and this document's own three-layer rule owns it.
+- **File** — Connect (see below), New connection, Save connection, **Settings** (amended
+  2026-12-11), Exit. Connect is the list of connections the user saved, New connection opens
+  the list of enabled drivers, Save connection names the session that is running, and
+  Settings opens the configuration dialog for Drivers, General options, and Defaults.
+  Neither takes a global shortcut on Windows, because which keystroke Acter claims is a
+  keystroke-map decision and this document's own three-layer rule owns it.
 - **Help** — About Acter. A menu holding one item rather than a top-level item that acts,
   because a menu bar entry that fires instead of opening is a surprise to anyone navigating
   by arrow keys.
@@ -559,6 +572,44 @@ open, arrow, Enter — into a walk through a list of kinds. The scripted fake se
 the list of kinds in debug builds, which is what the saved connections section promised:
 the fake is a permanent, selectable session kind rather than a launch-time environment
 variable.
+
+### Drivers, categories, and Settings — **Decided 2026-12-11**
+
+Agreed in conversation 2026-12-11 to simplify local shell discovery, host real per-connection
+and global settings (markers, 22.7 pagers, initial key ownership), and support custom shell
+paths cleanly ahead of `0.1.0-alpha.1`.
+
+- **Drivers (`Settings → Drivers`)**: replaces `B5.7`'s multi-root, Store-package, registry,
+  and execution-alias PowerShell discovery heuristics with standard probing (`cmd.exe`,
+  Windows `powershell.exe`, standard `PATH` / `%ProgramFiles%` `pwsh.exe`, `wsl.exe`, and
+  built-in `russh` SSH). Active probed drivers can be removed from the list; **Add**
+  offers any unadded probed built-ins plus **Custom** (name, executable path, and
+  communication type: `PowerShell`, `Bash / POSIX sh`, `Command Prompt`, or `Plain`).
+- **Capabilities by communication type**: each communication type declares its capabilities
+  statically (launch markers, exit codes, launch environment variables, or post-connect
+  shell probing for `WSL` and `SSH`), keeping the configuration UI honest about what each
+  driver supports.
+- **Executable verification**: `WinVerifyTrust` stays on auto-probed executables (preventing
+  `PATH` hijacking); custom drivers skip verification and show an acknowledge-once notice
+  (`"Do not show this again"`) stating Acter does not verify files added by the user.
+- **New connection (revising `A11`)**: lists one row per enabled driver rather than grouping
+  PowerShell editions into one row (`WSL` keeps its distribution picker inside the
+  **Connection** category). Choosing a driver loads a **Categories → Fields** layout
+  (`Connection / Target`, `Shell integration`, `Output and pagers`, `Keyboard and input`)
+  pre-populated from `Settings → Defaults` (`"Use default (<value>)"`), and still offers
+  to save once on success.
+- **Post-connect capability mismatch and disclosure**: for `WSL` and `SSH`, both markers and
+  `22.7` pager-disabling ride on the post-connect setup step (with verbatim command
+  disclosure keyed by command and enabled features rather than shell name alone, and
+  configurable setup commands in config). When a probed far end (such as `fish`) does not
+  support an enabled capability, the connect conversation asks with **Connect without it**
+  and **Cancel** rather than degrading silently or dropping the authenticated session; saving
+  afterward can persist the disabled override. Runtime marker timeouts after the session is
+  live keep the existing spoken warning.
+- **Settings dialog (`File → Settings`)**: uses the same **Categories → Fields** layout for
+  **Drivers**, **General** (`offer_to_save` and resetting `"Do not show this again"`
+  confirmations), and **Defaults** (`Shell integration`, `Output and pagers`,
+  `Keyboard and input`).
 
 ### What macOS offers is a Terminal and SSH — **Decided 2026-08-31**
 
