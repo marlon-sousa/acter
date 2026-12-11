@@ -62,7 +62,6 @@ lane's next step.
 
 **Lane 7: drivers, defaults and settings** (ahead of lane 6; strict order)
 
-- 57. **Open** — Drivers and simplified probing. Entry: [57-drivers-and-simplified-probing.md](roadmap/57-drivers-and-simplified-probing.md). Spec: none yet.
 - 58. **Open** — Merged Defaults + Overrides, 22.7 pagers, and capability mismatch prompt. Entry: [58-merged-defaults-overrides-and-pagers.md](roadmap/58-merged-defaults-overrides-and-pagers.md). Spec: none yet.
 - 59. **Open** — Shared Categories UI and refactored New connection. Entry: [59-categories-ui-and-new-connection.md](roadmap/59-categories-ui-and-new-connection.md). Spec: none yet.
 - 60. **Open** — Settings dialog and offline Connect editing. Entry: [60-settings-dialog-and-connect-edit.md](roadmap/60-settings-dialog-and-connect-edit.md). Spec: none yet.
@@ -219,7 +218,7 @@ lane's next step.
 
 ## Status board — lane 7: drivers, defaults and settings (**opened 2026-12-11**; strict order; runs ahead of lane 6)
 
-- 57. **Open** — Drivers and simplified probing. Entry: [57-drivers-and-simplified-probing.md](roadmap/57-drivers-and-simplified-probing.md). Spec: none yet.
+- 57. **Done** — Drivers and simplified probing. Spec: [57-drivers-and-simplified-probing.md](specs/57-drivers-and-simplified-probing.md)
 - 58. **Open** — Merged Defaults + Overrides, 22.7 pagers, and capability mismatch prompt. Entry: [58-merged-defaults-overrides-and-pagers.md](roadmap/58-merged-defaults-overrides-and-pagers.md). Spec: none yet.
 - 59. **Open** — Shared Categories UI and refactored New connection. Entry: [59-categories-ui-and-new-connection.md](roadmap/59-categories-ui-and-new-connection.md). Spec: none yet.
 - 60. **Open** — Settings dialog and offline Connect editing. Entry: [60-settings-dialog-and-connect-edit.md](roadmap/60-settings-dialog-and-connect-edit.md). Spec: none yet.
