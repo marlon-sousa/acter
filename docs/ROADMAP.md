@@ -33,7 +33,7 @@ lane's next step.
 
 **Lane 2: domain**
 
-- 22.7. **Open** — B4.7, the results buffer is the pager. Entry: [22.7-b4-7-results-buffer-pager.md](roadmap/22.7-b4-7-results-buffer-pager.md). Spec: none yet.
+- 22.7. **Open** — B4.7, the results buffer is the pager. Entry: [22.7-b4-7-results-buffer-pager.md](roadmap/22.7-b4-7-results-buffer-pager.md). Spec: none yet (delivered with 58 under the output and pagers setting).
 - 22.8. **Open** — B4.8, a real shell session thinks a command is always running. Entry: [22.8-b4-8-real-shell-session-thinks.md](roadmap/22.8-b4-8-real-shell-session-thinks.md). Spec: none yet.
 - 22.9. **Open** — A silent success says nothing at all. Entry: [22.9-silent-success-says-nothing-all.md](roadmap/22.9-silent-success-says-nothing-all.md). Spec: none yet.
 - 22.11. **Open** — Caret text from an unclaimed device-query reply still reaches the buffer past the injection point. Entry: [22.11-device-query-reply-reaches-command-line.md](roadmap/22.11-device-query-reply-reaches-command-line.md). Spec: none yet.
@@ -60,7 +60,14 @@ lane's next step.
 - 38. **Open** — The set-up dialog reads its whole command aloud on macOS. Entry: [38-set-up-dialog-reads-whole-command.md](roadmap/38-set-up-dialog-reads-whole-command.md). Spec: none yet.
 - 39. **Open** — Four smaller things the same run measured, each its own fix. Entry: [39-four-smaller-things-same-run-measured.md](roadmap/39-four-smaller-things-same-run-measured.md). Spec: none yet.
 
-**Lane 6: the Windows beta** (last: after lane 5, and possibly after 42 to 51)
+**Lane 7: drivers, defaults and settings** (ahead of lane 6; strict order)
+
+- 57. **Open** — Drivers and simplified probing. Entry: [57-drivers-and-simplified-probing.md](roadmap/57-drivers-and-simplified-probing.md). Spec: none yet.
+- 58. **Open** — Merged Defaults + Overrides, 22.7 pagers, and capability mismatch prompt. Entry: [58-merged-defaults-overrides-and-pagers.md](roadmap/58-merged-defaults-overrides-and-pagers.md). Spec: none yet.
+- 59. **Open** — Shared Categories UI and refactored New connection. Entry: [59-categories-ui-and-new-connection.md](roadmap/59-categories-ui-and-new-connection.md). Spec: none yet.
+- 60. **Open** — Settings dialog and offline Connect editing. Entry: [60-settings-dialog-and-connect-edit.md](roadmap/60-settings-dialog-and-connect-edit.md). Spec: none yet.
+
+**Lane 6: the Windows beta** (last: after lane 7, and possibly after 42 to 51)
 
 - 55. **Open** — The first Windows release is 0.1.0-alpha.1. Spec: [55-releases-from-one-tag.md](specs/55-releases-from-one-tag.md)
 
@@ -118,7 +125,7 @@ lane's next step.
 - 22.4. **Done** — B4.4, autoread in a session with no boundaries. Spec: [b4.4-autoread-with-no-boundaries.md](specs/b4.4-autoread-with-no-boundaries.md)
 - 22.5. **Done** — B4.5, cmd.exe can carry OSC 133 A and B. Spec: [b4.5-cmd-markers-and-unclaimed-replies.md](specs/b4.5-cmd-markers-and-unclaimed-replies.md)
 - 22.6. **Done** — B4.6, an interrupt through a proxied shell. Spec: [b4.6-an-interrupt-through-a-proxied-shell.md](specs/b4.6-an-interrupt-through-a-proxied-shell.md)
-- 22.7. **Open** — B4.7, the results buffer is the pager. Entry: [22.7-b4-7-results-buffer-pager.md](roadmap/22.7-b4-7-results-buffer-pager.md). Spec: none yet.
+- 22.7. **Open** — B4.7, the results buffer is the pager. Entry: [22.7-b4-7-results-buffer-pager.md](roadmap/22.7-b4-7-results-buffer-pager.md). Spec: none yet (delivered with 58 under the output and pagers setting).
 - 22.8. **Open** — B4.8, a real shell session thinks a command is always running. Entry: [22.8-b4-8-real-shell-session-thinks.md](roadmap/22.8-b4-8-real-shell-session-thinks.md). Spec: none yet.
 - 22.9. **Open** — A silent success says nothing at all. Entry: [22.9-silent-success-says-nothing-all.md](roadmap/22.9-silent-success-says-nothing-all.md). Spec: none yet.
 - 22.10. **Closed 2026-08-22** — an interrupt can release a backlog of submitted lines into one block. Entry: [22.10-interrupt-releases-backlog-into-one-block.md](roadmap/22.10-interrupt-releases-backlog-into-one-block.md).
@@ -210,7 +217,14 @@ lane's next step.
 - 53.4. **Done** — After a program is stopped with Ctrl+C, the next prompt does not share a line with its command. Spec: [v2.4-a-block-nothing-was-printed-into-is-never-drawn.md](specs/v2.4-a-block-nothing-was-printed-into-is-never-drawn.md)
 - 53.5. **Done** — The command line's own row is printed after the next prompt. Spec: [v2.5-the-row-a-command-was-typed-on-is-printed-once.md](specs/v2.5-the-row-a-command-was-typed-on-is-printed-once.md)
 
-## Status board — lane 6: the Windows beta (**opened 2026-09-23**; runs last, after lane 5 and possibly after 42 to 51)
+## Status board — lane 7: drivers, defaults and settings (**opened 2026-12-11**; strict order; runs ahead of lane 6)
+
+- 57. **Open** — Drivers and simplified probing. Entry: [57-drivers-and-simplified-probing.md](roadmap/57-drivers-and-simplified-probing.md). Spec: none yet.
+- 58. **Open** — Merged Defaults + Overrides, 22.7 pagers, and capability mismatch prompt. Entry: [58-merged-defaults-overrides-and-pagers.md](roadmap/58-merged-defaults-overrides-and-pagers.md). Spec: none yet.
+- 59. **Open** — Shared Categories UI and refactored New connection. Entry: [59-categories-ui-and-new-connection.md](roadmap/59-categories-ui-and-new-connection.md). Spec: none yet.
+- 60. **Open** — Settings dialog and offline Connect editing. Entry: [60-settings-dialog-and-connect-edit.md](roadmap/60-settings-dialog-and-connect-edit.md). Spec: none yet.
+
+## Status board — lane 6: the Windows beta (**opened 2026-09-23**; runs last, after lane 7 and possibly after 42 to 51)
 
 - 55. **Open** — The first Windows release is 0.1.0-alpha.1. Spec: [55-releases-from-one-tag.md](specs/55-releases-from-one-tag.md)
 
