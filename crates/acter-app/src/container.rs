@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use acter_core::{
-    Chosen, Clock, ConnectApi, ConnectQuestions, ConnectService, ConnectionKind, ConnectionStore,
-    Explained, HostKeyStore, PacingConfig, ProfileId, SessionApi, SessionFactory, SessionService,
-    SetUp, SetupAnswer, SetupQuestion, ShellAdapter, ShellFacts, ShellLaunch, Signatures,
-    SshQuestions, Started, ThisComputer, Transport, Unasked, offered,
+    BuiltinDriver, Chosen, Clock, ConnectApi, ConnectQuestions, ConnectService, ConnectionKind,
+    ConnectionStore, DriverId, DriverStore, Explained, HostKeyStore, PacingConfig, ProfileId,
+    SessionApi, SessionFactory, SessionService, SetUp, SetupAnswer, SetupQuestion, ShellAdapter,
+    ShellFacts, ShellLaunch, ShellProtocol, Signatures, SshQuestions, Started, ThisComputer,
+    Transport, Unasked, offered, offered_drivers,
 };
 #[cfg(target_os = "macos")]
 use acter_shells::AppleTrust;
@@ -22,7 +23,7 @@ use acter_shells::UnixMachine;
 use acter_shells::WindowsMachine;
 #[cfg(windows)]
 use acter_shells::WindowsTrust;
-use acter_shells::{Plain, UnixShell, Wsl, adapter_for, is_wsl};
+use acter_shells::{Plain, UnixShell, Wsl, adapter_for, adapter_for_protocol, is_wsl};
 use acter_term::AlacrittyEngine;
 use acter_transports::{
     Chunking, FakeShell, KnownHosts, LocalPty, ScriptedTransport, SessionTranscript, SshTarget,
@@ -159,7 +160,14 @@ pub fn run() {
             crate::routers::forget_connection,
             crate::routers::offer_to_save,
             crate::routers::stop_offering_to_save,
-            crate::routers::requested_at_launch
+            crate::routers::requested_at_launch,
+            crate::routers::drivers,
+            crate::routers::remove_builtin_driver,
+            crate::routers::add_builtin_driver,
+            crate::routers::add_custom_driver,
+            crate::routers::update_custom_driver,
+            crate::routers::remove_custom_driver,
+            crate::routers::acknowledge_custom_driver_warning
         ]);
 
     #[cfg(debug_assertions)]
@@ -215,6 +223,10 @@ pub(crate) fn state(settings: &Arc<Settings>) -> ConnectService {
         scripted_profiles(),
         Arc::clone(settings) as Arc<dyn ConnectionStore>,
     )
+    .with_drivers(
+        offered_drivers(consts::OS).to_vec(),
+        Arc::clone(settings) as Arc<dyn DriverStore>,
+    )
     .asked_for(requested_connection(env::args_os().skip(1)))
 }
 
@@ -227,7 +239,11 @@ fn state_on(os: &str) -> ConnectService {
         signatures(),
         offered(os).to_vec(),
         scripted_profiles(),
-        settings as Arc<dyn ConnectionStore>,
+        Arc::clone(&settings) as Arc<dyn ConnectionStore>,
+    )
+    .with_drivers(
+        offered_drivers(os).to_vec(),
+        settings as Arc<dyn DriverStore>,
     )
 }
 
@@ -417,6 +433,29 @@ impl Shells {
         }
     }
 
+    fn local_with_protocol(
+        &self,
+        program: &str,
+        protocol: ShellProtocol,
+        set_up: SetUp,
+        questions: &Arc<dyn ConnectQuestions>,
+    ) -> Result<Started, String> {
+        let adapter = adapter_for_protocol(program, protocol);
+        let pty = self.pty(&adapter.launch())?;
+        let facts = ShellFacts::of(adapter.as_ref());
+        if let Some(shell) = protocol.setup_shell() {
+            let (facts, outcome) = self.agreed(facts, Some(shell), set_up, questions);
+            let note = far_end_note(Some(shell), outcome);
+            Ok(Started {
+                session: self.session_with(Box::new(pty), facts),
+                note: note.said,
+                limit_explained: note.limit_explained,
+            })
+        } else {
+            Ok(only(self.session_with(Box::new(pty), facts)))
+        }
+    }
+
     fn wsl(
         &self,
         client: &str,
@@ -554,6 +593,45 @@ impl Shells {
             }
             ProfileId::Program { program: named } => {
                 self.local(program.unwrap_or_else(|| named.trim()), set_up, questions)
+            }
+            ProfileId::Driver { id } => {
+                let protocol = chosen.protocol.unwrap_or(match id {
+                    DriverId::Builtin {
+                        builtin: BuiltinDriver::Cmd,
+                    } => ShellProtocol::Cmd,
+                    DriverId::Builtin {
+                        builtin: BuiltinDriver::WindowsPowerShell | BuiltinDriver::PowerShellSeven,
+                    } => ShellProtocol::PowerShell,
+                    DriverId::Builtin {
+                        builtin: BuiltinDriver::GitBash,
+                    } => ShellProtocol::Bash,
+                    DriverId::Builtin { .. } | DriverId::Custom { .. } => ShellProtocol::Plain,
+                });
+                match id {
+                    DriverId::Builtin {
+                        builtin: BuiltinDriver::Wsl,
+                    } => self.wsl(program.unwrap_or(WSL_CLIENT), None, set_up, questions),
+                    DriverId::Builtin {
+                        builtin: BuiltinDriver::Terminal,
+                    } => {
+                        let program = program.ok_or_else(|| {
+                            "Acter could not work out which shell to start on this Mac.".to_owned()
+                        })?;
+                        self.unix_shell(program, set_up, questions)
+                    }
+                    DriverId::Builtin {
+                        builtin: BuiltinDriver::Ssh,
+                    } => Err(
+                        "An SSH driver connection needs a host, port, and user name.".to_owned(),
+                    ),
+                    DriverId::Builtin { .. } | DriverId::Custom { .. } => {
+                        let program = program.ok_or_else(|| {
+                            "Acter could not work out which program to start for this driver."
+                                .to_owned()
+                        })?;
+                        self.local_with_protocol(program, protocol, set_up, questions)
+                    }
+                }
             }
             #[cfg(debug_assertions)]
             ProfileId::Scripted { name } => self.scripted(name).map(only),

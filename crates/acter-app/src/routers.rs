@@ -5,11 +5,13 @@
 
 mod about;
 mod connect;
+mod drivers;
 mod platform;
 mod session;
 
 pub(crate) use about::*;
 pub(crate) use connect::*;
+pub(crate) use drivers::*;
 pub(crate) use platform::*;
 pub(crate) use session::*;
 
@@ -105,7 +107,14 @@ mod tests {
                 super::forget_connection,
                 super::offer_to_save,
                 super::stop_offering_to_save,
-                super::requested_at_launch
+                super::requested_at_launch,
+                super::drivers,
+                super::remove_builtin_driver,
+                super::add_builtin_driver,
+                super::add_custom_driver,
+                super::update_custom_driver,
+                super::remove_custom_driver,
+                super::acknowledge_custom_driver_warning
             ])
             .build(mock_context(noop_assets()))
             .expect("failed to build the mock app");
@@ -391,5 +400,71 @@ mod tests {
             .expect("requested_at_launch should succeed");
 
         assert_eq!(out, Value::Null);
+    }
+
+    #[test]
+    fn drivers_can_be_listed_removed_restored_customized_and_acknowledged_over_the_wire() {
+        let mock = mock_app(false);
+
+        let initial = invoke_on(&mock, "drivers", json!({})).expect("drivers should list");
+        assert_eq!(initial["warn_custom_driver_unverified"], Value::Bool(true));
+
+        let added = invoke_on(
+            &mock,
+            "add_custom_driver",
+            json!({
+                "driver": {
+                    "name": "Local sh",
+                    "program": "sh",
+                    "protocol": "Sh"
+                }
+            }),
+        )
+        .expect("adds custom driver");
+        assert_eq!(added, "Added custom driver Local sh.");
+
+        let updated = invoke_on(
+            &mock,
+            "update_custom_driver",
+            json!({
+                "previousName": "local sh",
+                "driver": {
+                    "name": "Local bash",
+                    "program": "bash",
+                    "protocol": "Bash"
+                }
+            }),
+        )
+        .expect("updates custom driver");
+        assert_eq!(updated, "Updated custom driver Local bash.");
+
+        invoke_on(&mock, "acknowledge_custom_driver_warning", json!({}))
+            .expect("acknowledges warning");
+
+        let removed_builtin = invoke_on(&mock, "remove_builtin_driver", json!({ "driver": "Ssh" }))
+            .expect("removes builtin driver");
+        assert_eq!(removed_builtin, "SSH removed from active drivers.");
+
+        let mid = invoke_on(&mock, "drivers", json!({})).expect("lists after edits");
+        assert_eq!(mid["warn_custom_driver_unverified"], Value::Bool(false));
+        assert!(
+            mid["addable"]
+                .as_array()
+                .expect("addable list")
+                .iter()
+                .any(|entry| entry["id"]["driver"] == "Builtin" && entry["id"]["builtin"] == "Ssh")
+        );
+
+        let restored = invoke_on(&mock, "add_builtin_driver", json!({ "driver": "Ssh" }))
+            .expect("restores builtin driver");
+        assert_eq!(restored, "SSH added to active drivers.");
+
+        let removed_custom = invoke_on(
+            &mock,
+            "remove_custom_driver",
+            json!({ "name": "Local bash" }),
+        )
+        .expect("removes custom driver");
+        assert_eq!(removed_custom, "Removed custom driver Local bash.");
     }
 }
