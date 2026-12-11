@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use acter_core::{SessionSetup, ShellAdapter, ShellLaunch, ShellMarkers};
+use acter_core::{SessionSetup, ShellAdapter, ShellLaunch, ShellMarkers, ShellProtocol};
 
 use crate::setup::setup_for;
 
@@ -19,19 +19,30 @@ const KILL_LINE: u8 = 0x15;
 
 pub struct UnixShell {
     program: String,
+    shell_name: Option<String>,
 }
 
 impl UnixShell {
     pub fn new(program: impl Into<String>) -> Self {
         Self {
             program: program.into(),
+            shell_name: None,
+        }
+    }
+
+    pub fn for_protocol(program: impl Into<String>, protocol: ShellProtocol) -> Self {
+        Self {
+            program: program.into(),
+            shell_name: protocol.setup_shell().map(str::to_owned),
         }
     }
 
     fn name(&self) -> Option<String> {
-        Path::new(&self.program)
-            .file_name()
-            .map(|file| file.to_string_lossy().into_owned())
+        self.shell_name.clone().or_else(|| {
+            Path::new(&self.program)
+                .file_name()
+                .map(|file| file.to_string_lossy().into_owned())
+        })
     }
 }
 

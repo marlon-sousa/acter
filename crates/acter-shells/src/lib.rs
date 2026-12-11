@@ -25,7 +25,7 @@ pub use far_end::over_ssh;
 pub use macos_signatures::AppleTrust;
 pub use plain::Plain;
 pub use powershell::PowerShell;
-pub use selection::adapter_for;
+pub use selection::{adapter_for, adapter_for_protocol};
 pub use setup::setup_for;
 pub use unix_machine::UnixMachine;
 pub use unix_shell::UnixShell;

@@ -1,10 +1,11 @@
 //! Policy: which adapter a program name selects.
 
-use acter_core::ShellAdapter;
+use acter_core::{ShellAdapter, ShellProtocol};
 
 use crate::cmd::{self, Cmd};
 use crate::plain::Plain;
 use crate::powershell::{self, PowerShell};
+use crate::unix_shell::UnixShell;
 use crate::wsl::{self, Wsl};
 
 /// [`Plain`](crate::Plain) for a program this crate does not recognise.
@@ -18,6 +19,18 @@ pub fn adapter_for(program: &str) -> Box<dyn ShellAdapter> {
         Box::new(Wsl::new(program, None))
     } else {
         Box::new(Plain::new(program))
+    }
+}
+
+/// Select a shell adapter explicitly by driver protocol rather than guessing from filename.
+pub fn adapter_for_protocol(program: &str, protocol: ShellProtocol) -> Box<dyn ShellAdapter> {
+    match protocol {
+        ShellProtocol::Cmd => Box::new(Cmd::new(program)),
+        ShellProtocol::PowerShell => Box::new(PowerShell::new(program)),
+        ShellProtocol::Bash | ShellProtocol::Zsh | ShellProtocol::Sh => {
+            Box::new(UnixShell::for_protocol(program, protocol))
+        }
+        ShellProtocol::Plain => Box::new(Plain::new(program)),
     }
 }
 
@@ -147,5 +160,33 @@ mod tests {
             None,
             "cmd was not, so Acter says so rather than guessing at a byte"
         );
+    }
+
+    #[test]
+    fn adapter_for_protocol_selects_each_declared_protocol() {
+        let git_bash = r"C:\Program Files\Git\bin\bash.exe";
+        let bash = adapter_for_protocol(git_bash, ShellProtocol::Bash);
+        assert_eq!(bash.launch().program, git_bash);
+        assert_eq!(bash.launch().args, vec!["-l".to_owned()]);
+        assert!(bash.setup().is_some(), "Git Bash uses bash marker setup");
+        assert_eq!(bash.markers(), ShellMarkers::Full);
+
+        let zsh = adapter_for_protocol("/opt/homebrew/bin/zsh", ShellProtocol::Zsh);
+        assert!(zsh.setup().is_some());
+
+        let sh = adapter_for_protocol("/bin/dash", ShellProtocol::Sh);
+        assert!(sh.setup().is_some());
+
+        let cmd = adapter_for_protocol(r"D:\tools\custom-cmd.exe", ShellProtocol::Cmd);
+        assert_eq!(cmd.markers(), ShellMarkers::PromptAndCommandLine);
+
+        let pwsh = adapter_for_protocol(r"D:\pwsh\pwsh.exe", ShellProtocol::PowerShell);
+        assert_eq!(pwsh.markers(), ShellMarkers::Full);
+        assert!(pwsh.eof().is_some());
+
+        let plain = adapter_for_protocol(r"C:\bin\busybox.exe", ShellProtocol::Plain);
+        assert_eq!(plain.markers(), ShellMarkers::Full);
+        assert!(plain.setup().is_none());
+        assert_eq!(plain.eof(), None);
     }
 }
