@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ConnectionKind, LineOwner, ProfileId, SetUp};
+use crate::{ConnectionKind, DriverId, LineOwner, ProfileId, SetUp};
 
 const FORBIDDEN: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
@@ -69,6 +69,9 @@ pub enum SavedTarget {
     Scripted {
         scenario: String,
     },
+    Driver {
+        id: DriverId,
+    },
 }
 
 impl SavedTarget {
@@ -117,6 +120,7 @@ impl SavedTarget {
             ProfileId::Scripted { name } => Self::Scripted {
                 scenario: name.clone(),
             },
+            ProfileId::Driver { id } => Self::Driver { id: id.clone() },
         })
     }
 
@@ -148,6 +152,7 @@ impl SavedTarget {
             Self::Scripted { scenario } => ProfileId::Scripted {
                 name: scenario.clone(),
             },
+            Self::Driver { id } => ProfileId::Driver { id: id.clone() },
         }
     }
 
@@ -178,6 +183,7 @@ impl SavedTarget {
                 }
             }
             Self::Scripted { scenario } => format!("Scripted, {scenario}"),
+            Self::Driver { id } => id.label(),
         }
     }
 }

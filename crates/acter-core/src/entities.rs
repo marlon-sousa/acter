@@ -3,6 +3,7 @@
 
 mod accepted_host_key;
 mod connection_kind;
+mod driver;
 mod menu_action;
 mod osc133;
 mod pacing_state;
@@ -25,6 +26,10 @@ mod unspoken_text;
 
 pub use accepted_host_key::{AcceptedHostKey, HostKeyOrigin};
 pub use connection_kind::ConnectionKind;
+pub use driver::{
+    BuiltinDriver, CustomDriver, DriverCapabilities, DriverEntry, DriverId, DriverTargetKind,
+    DriversSnapshot, MarkerSupport, ShellProtocol, validate_custom_driver,
+};
 pub use menu_action::MenuAction;
 pub use osc133::Osc133Marker;
 pub use pacing_state::{PacingConfig, PacingState};

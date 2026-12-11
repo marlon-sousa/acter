@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::{ConnectQuestions, ProfileId, SessionApi, SetUp};
+use crate::{ConnectQuestions, ProfileId, SessionApi, SetUp, ShellProtocol};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chosen {
@@ -12,6 +12,10 @@ pub struct Chosen {
     /// resolves the profile's name again; `None` for a far end that is not a program on this
     /// machine.
     pub program: Option<PathBuf>,
+    /// Declared shell protocol when launched through a driver; `None` for legacy profile kinds.
+    pub protocol: Option<ShellProtocol>,
+    /// `false` skips signature verification, used for user-configured custom driver paths.
+    pub verify: bool,
 }
 
 pub struct Started {

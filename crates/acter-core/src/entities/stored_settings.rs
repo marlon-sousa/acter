@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AcceptedHostKey, SavedConnection};
+use crate::{AcceptedHostKey, BuiltinDriver, CustomDriver, SavedConnection};
 
 /// A later format may add fields but must not change the meaning of one this format reads.
 pub const FORMAT: u32 = 1;
@@ -19,6 +19,12 @@ pub struct StoredSettings {
     pub host_keys: Vec<AcceptedHostKey>,
     #[serde(default = "offer_by_default")]
     pub offer_to_save: bool,
+    #[serde(default)]
+    pub removed_drivers: Vec<BuiltinDriver>,
+    #[serde(default)]
+    pub custom_drivers: Vec<CustomDriver>,
+    #[serde(default = "warn_custom_by_default")]
+    pub warn_custom_driver_unverified: bool,
 }
 
 fn format_of_the_first_document() -> u32 {
@@ -26,6 +32,10 @@ fn format_of_the_first_document() -> u32 {
 }
 
 fn offer_by_default() -> bool {
+    true
+}
+
+fn warn_custom_by_default() -> bool {
     true
 }
 
@@ -37,6 +47,9 @@ impl Default for StoredSettings {
             connections: Vec::new(),
             host_keys: Vec::new(),
             offer_to_save: true,
+            removed_drivers: Vec::new(),
+            custom_drivers: Vec::new(),
+            warn_custom_driver_unverified: true,
         }
     }
 }
@@ -58,7 +71,10 @@ mod tests {
                 "format": 1,
                 "connections": [],
                 "host_keys": [],
-                "offer_to_save": true
+                "offer_to_save": true,
+                "removed_drivers": [],
+                "custom_drivers": [],
+                "warn_custom_driver_unverified": true
             })
         );
     }

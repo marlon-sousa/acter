@@ -4,6 +4,7 @@ mod clock;
 mod connect_questions;
 mod connect_sink;
 mod connection_store;
+mod driver_store;
 mod event_sink;
 mod explained;
 mod host_key_store;
@@ -21,6 +22,7 @@ pub use connect_questions::{
 };
 pub use connect_sink::ConnectSink;
 pub use connection_store::{ConnectionStore, RememberedConnections, StoredConnections};
+pub use driver_store::{DriverStore, RememberedDrivers};
 pub use event_sink::EventSink;
 pub use explained::{Explained, NeverExplained};
 pub use host_key_store::{HostKeyStore, RememberedHostKeys};

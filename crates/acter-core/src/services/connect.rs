@@ -6,11 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    Chosen, ConnectApi, ConnectQuestions, Connectable, Connected, Connection, ConnectionKind,
-    ConnectionStore, EventSink, KeyAck, KeyPress, LaunchRequest, LineOwner, ProfileId,
-    ProgramAnswer, ProgramQuestion, SavedConnection, SavedConnections, SavedRow, SavedTarget,
-    SessionApi, SessionFactory, SessionId, SetUp, ShellInstall, Signatures, Started, SubmitAck,
-    ThisComputer, Variant, catalogue, no_such_connection, refused, same_name,
+    BuiltinDriver, Chosen, ConnectApi, ConnectQuestions, Connectable, Connected, Connection,
+    ConnectionKind, ConnectionStore, CustomDriver, DriverEntry, DriverId, DriverStore,
+    DriversSnapshot, EventSink, KeyAck, KeyPress, LaunchRequest, LineOwner, ProfileId,
+    ProgramAnswer, ProgramQuestion, RememberedDrivers, SavedConnection, SavedConnections, SavedRow,
+    SavedTarget, SessionApi, SessionFactory, SessionId, SetUp, ShellInstall, Signatures, Started,
+    SubmitAck, ThisComputer, Variant, capabilities_of_builtin, capabilities_of_protocol, catalogue,
+    no_such_connection, refused, same_name, validate_custom_driver,
 };
 
 const DEFAULT_SSH_PORT: u16 = 22;
@@ -22,6 +24,8 @@ pub struct ConnectService {
     scripted: Vec<String>,
     kinds: Vec<ConnectionKind>,
     store: Arc<dyn ConnectionStore>,
+    builtin_drivers: Vec<BuiltinDriver>,
+    driver_store: Arc<dyn DriverStore>,
     /// The name `acter --connect <name>` asked for, or `None` for an ordinary launch.
     requested: Option<String>,
     /// Which session is live, or `None` for a window connected to nothing.
@@ -59,10 +63,23 @@ impl ConnectService {
             kinds,
             scripted,
             store,
+            builtin_drivers: Vec::new(),
+            driver_store: Arc::new(RememberedDrivers::default()),
             requested: None,
             current: Mutex::new(None),
             next: AtomicU32::new(1),
         }
+    }
+
+    #[must_use]
+    pub fn with_drivers(
+        mut self,
+        builtins: Vec<BuiltinDriver>,
+        store: Arc<dyn DriverStore>,
+    ) -> Self {
+        self.builtin_drivers = builtins;
+        self.driver_store = store;
+        self
     }
 
     #[must_use]
@@ -88,6 +105,8 @@ impl ConnectService {
     /// What this machine would start for this profile, resolved once, or the sentence to say
     /// instead.
     fn chosen(&self, id: &ProfileId) -> Result<Chosen, String> {
+        let mut protocol = None;
+        let mut verify = true;
         let program = match id {
             ProfileId::Shell {
                 kind: ConnectionKind::Wsl,
@@ -137,11 +156,68 @@ impl ConnectService {
                 self.install(program.trim()).map(|install| install.program)
             }
             ProfileId::Scripted { .. } => None,
+            ProfileId::Driver { id } => match id {
+                DriverId::Builtin { builtin } => {
+                    protocol = builtin.protocol();
+                    self.resolve_builtin(*builtin)?
+                }
+                DriverId::Custom { name } => {
+                    let custom = self
+                        .driver_store
+                        .custom_drivers()
+                        .into_iter()
+                        .find(|had| same_name(&had.name, name))
+                        .ok_or_else(|| no_such_driver(name))?;
+                    let path = PathBuf::from(&custom.program);
+                    if !self.machine.file_exists(&path) {
+                        return Err(missing_custom_program(&custom));
+                    }
+                    protocol = Some(custom.protocol);
+                    verify = false;
+                    Some(path)
+                }
+            },
         };
         Ok(Chosen {
             profile: id.clone(),
             program,
+            protocol,
+            verify,
         })
+    }
+
+    fn resolve_builtin(&self, builtin: BuiltinDriver) -> Result<Option<PathBuf>, String> {
+        match builtin {
+            BuiltinDriver::Wsl => {
+                self.machine
+                    .wsl_distributions()
+                    .map_err(|why| why.to_string())?;
+                self.install(builtin.program())
+                    .map(|install| Some(install.program))
+                    .ok_or_else(|| builtin.instructions().to_owned())
+            }
+            BuiltinDriver::GitBash => self
+                .machine
+                .git_bash()
+                .map(|install| Some(install.program))
+                .ok_or_else(|| builtin.instructions().to_owned()),
+            BuiltinDriver::Terminal => {
+                let offered = self.machine.login_shells();
+                let chosen = offered
+                    .iter()
+                    .find(|shell| shell.default)
+                    .or_else(|| offered.first())
+                    .ok_or_else(|| builtin.instructions().to_owned())?;
+                Ok(Some(chosen.install.program.clone()))
+            }
+            BuiltinDriver::Ssh => Ok(None),
+            BuiltinDriver::Cmd
+            | BuiltinDriver::WindowsPowerShell
+            | BuiltinDriver::PowerShellSeven => self
+                .install(builtin.program())
+                .map(|install| Some(install.program))
+                .ok_or_else(|| builtin.instructions().to_owned()),
+        }
     }
 
     fn found(&self, kind: ConnectionKind) -> Result<PathBuf, String> {
@@ -158,6 +234,9 @@ impl ConnectService {
         label: &str,
         questions: &Arc<dyn ConnectQuestions>,
     ) -> Result<Option<String>, String> {
+        if !chosen.verify {
+            return Ok(None);
+        }
         let Some(program) = chosen.program.as_deref() else {
             return Ok(None);
         };
@@ -544,6 +623,105 @@ impl ConnectApi for ConnectService {
             None => LaunchRequest::unknown(asked),
         })
     }
+
+    fn drivers(&self) -> DriversSnapshot {
+        let removed = self.driver_store.removed_builtins();
+        let mut active = Vec::new();
+        let mut addable = Vec::new();
+        for &builtin in &self.builtin_drivers {
+            let entry = self.builtin_entry(builtin);
+            if removed.contains(&builtin) {
+                addable.push(entry);
+            } else {
+                active.push(entry);
+            }
+        }
+        for custom in self.driver_store.custom_drivers() {
+            active.push(self.custom_entry(&custom));
+        }
+        DriversSnapshot {
+            active,
+            addable,
+            warn_custom_driver_unverified: self.driver_store.warn_custom_driver_unverified(),
+        }
+    }
+
+    fn remove_builtin_driver(&self, driver: BuiltinDriver) -> Result<String, String> {
+        if !self.builtin_drivers.contains(&driver) {
+            return Err(format!(
+                "{} is not a driver on this system.",
+                driver.label()
+            ));
+        }
+        self.driver_store.remove_builtin(driver)?;
+        Ok(format!("{} removed from active drivers.", driver.label()))
+    }
+
+    fn add_builtin_driver(&self, driver: BuiltinDriver) -> Result<String, String> {
+        if !self.builtin_drivers.contains(&driver) {
+            return Err(format!(
+                "{} is not a driver on this system.",
+                driver.label()
+            ));
+        }
+        self.driver_store.restore_builtin(driver)?;
+        Ok(format!("{} added to active drivers.", driver.label()))
+    }
+
+    fn add_custom_driver(&self, driver: CustomDriver) -> Result<String, String> {
+        let clean = validate_custom_driver(&driver)?;
+        self.ensure_driver_name_free(&clean.name, None)?;
+        self.driver_store.add_custom(clean.clone())?;
+        Ok(format!("Added custom driver {}.", clean.name))
+    }
+
+    fn update_custom_driver(
+        &self,
+        previous_name: &str,
+        driver: CustomDriver,
+    ) -> Result<String, String> {
+        let clean = validate_custom_driver(&driver)?;
+        let existing = self
+            .driver_store
+            .custom_drivers()
+            .into_iter()
+            .find(|had| same_name(&had.name, previous_name))
+            .ok_or_else(|| no_such_driver(previous_name))?;
+        self.ensure_driver_name_free(&clean.name, Some(&existing.name))?;
+        self.driver_store
+            .update_custom(&existing.name, clean.clone())?;
+        Ok(format!("Updated custom driver {}.", clean.name))
+    }
+
+    fn remove_custom_driver(&self, name: &str) -> Result<String, String> {
+        let existing = self
+            .driver_store
+            .custom_drivers()
+            .into_iter()
+            .find(|had| same_name(&had.name, name))
+            .ok_or_else(|| no_such_driver(name))?;
+        self.driver_store.remove_custom(&existing.name)?;
+        Ok(format!("Removed custom driver {}.", existing.name))
+    }
+
+    fn acknowledge_custom_driver_warning(&self) -> Result<(), String> {
+        self.driver_store.acknowledge_custom_driver_warning()
+    }
+}
+
+fn no_such_driver(name: &str) -> String {
+    format!("There is no custom driver named {name}.")
+}
+
+fn missing_custom_program(custom: &CustomDriver) -> String {
+    format!(
+        "The program {} for custom driver {} could not be found.",
+        custom.program, custom.name
+    )
+}
+
+fn driver_name_taken(name: &str) -> String {
+    format!("A driver named {name} already exists. Choose another name.")
 }
 
 const NOTHING_TO_SAVE: &str = "Nothing is connected, so there is nothing to save.";
@@ -627,7 +805,121 @@ impl ConnectService {
                     false => Err(only_in_development(scenario)),
                 }
             }
+            SavedTarget::Driver { id } => match id {
+                DriverId::Builtin { builtin } => {
+                    let entry = self.builtin_entry(*builtin);
+                    if entry.available {
+                        Ok(target.profile())
+                    } else {
+                        Err(entry
+                            .instructions
+                            .unwrap_or_else(|| builtin.instructions().to_owned()))
+                    }
+                }
+                DriverId::Custom { name } => {
+                    let custom = self
+                        .driver_store
+                        .custom_drivers()
+                        .into_iter()
+                        .find(|had| same_name(&had.name, name))
+                        .ok_or_else(|| no_such_driver(name))?;
+                    if self.machine.file_exists(Path::new(&custom.program)) {
+                        Ok(target.profile())
+                    } else {
+                        Err(missing_custom_program(&custom))
+                    }
+                }
+            },
         }
+    }
+
+    fn builtin_entry(&self, builtin: BuiltinDriver) -> DriverEntry {
+        let (available, program, instructions) = match builtin {
+            BuiltinDriver::Wsl => match self.machine.wsl_distributions() {
+                Ok(_) => match self.install(builtin.program()) {
+                    Some(install) => (true, Some(install.program), None),
+                    None => (false, None, Some(builtin.instructions().to_owned())),
+                },
+                Err(why) => (false, None, Some(why.to_string())),
+            },
+            BuiltinDriver::GitBash => match self.machine.git_bash() {
+                Some(install) => (true, Some(install.program), None),
+                None => (false, None, Some(builtin.instructions().to_owned())),
+            },
+            BuiltinDriver::Terminal => {
+                let shells = self.machine.login_shells();
+                let chosen = shells
+                    .iter()
+                    .find(|shell| shell.default)
+                    .or_else(|| shells.first());
+                match chosen {
+                    Some(shell) => (true, Some(shell.install.program.clone()), None),
+                    None => (false, None, Some(builtin.instructions().to_owned())),
+                }
+            }
+            BuiltinDriver::Ssh => (true, None, None),
+            BuiltinDriver::Cmd
+            | BuiltinDriver::WindowsPowerShell
+            | BuiltinDriver::PowerShellSeven => match self.install(builtin.program()) {
+                Some(install) => (true, Some(install.program), None),
+                None => (false, None, Some(builtin.instructions().to_owned())),
+            },
+        };
+        let label = if !available {
+            format!("{}{NOT_AVAILABLE}", builtin.label())
+        } else if let Some(path) = &program {
+            self.named(builtin.label().to_owned(), path)
+        } else {
+            builtin.label().to_owned()
+        };
+        DriverEntry {
+            id: DriverId::Builtin { builtin },
+            label,
+            available,
+            program: program.map(|path| path.display().to_string()),
+            instructions,
+            capabilities: capabilities_of_builtin(builtin),
+            protocol: builtin.protocol(),
+        }
+    }
+
+    fn custom_entry(&self, custom: &CustomDriver) -> DriverEntry {
+        let available = self.machine.file_exists(Path::new(&custom.program));
+        let (label, instructions) = if available {
+            (custom.name.clone(), None)
+        } else {
+            (
+                format!("{}{NOT_AVAILABLE}", custom.name),
+                Some(missing_custom_program(custom)),
+            )
+        };
+        DriverEntry {
+            id: DriverId::Custom {
+                name: custom.name.clone(),
+            },
+            label,
+            available,
+            program: Some(custom.program.clone()),
+            instructions,
+            capabilities: capabilities_of_protocol(custom.protocol),
+            protocol: Some(custom.protocol),
+        }
+    }
+
+    fn ensure_driver_name_free(&self, name: &str, ignore: Option<&str>) -> Result<(), String> {
+        if self
+            .builtin_drivers
+            .iter()
+            .any(|builtin| same_name(builtin.label(), name))
+        {
+            return Err(driver_name_taken(name));
+        }
+        if self.driver_store.custom_drivers().iter().any(|had| {
+            !ignore.is_some_and(|skip| same_name(&had.name, skip)) && same_name(&had.name, name)
+        }) {
+            return Err(driver_name_taken(name));
+        }
+        Ok(())
     }
 
     fn installed(&self, kind: ConnectionKind) -> Result<ProfileId, String> {
@@ -879,6 +1171,8 @@ mod tests {
         shells: Vec<&'static str>,
         mine: Option<&'static str>,
         extra: HashMap<&'static str, Vec<ShellInstall>>,
+        git_bash: Option<ShellInstall>,
+        files: Vec<PathBuf>,
     }
 
     impl FakeMachine {
@@ -889,6 +1183,12 @@ mod tests {
                 shells: Vec::new(),
                 mine: None,
                 extra: HashMap::new(),
+                git_bash: Some(install(
+                    r"C:\Program Files\Git\bin\bash.exe",
+                    Provenance::Indeterminable,
+                    PathStanding::Absent,
+                )),
+                files: Vec::new(),
             }
         }
 
@@ -907,6 +1207,8 @@ mod tests {
                 ],
                 mine: Some("/bin/zsh"),
                 extra: HashMap::new(),
+                git_bash: None,
+                files: Vec::new(),
             }
         }
 
@@ -978,6 +1280,14 @@ mod tests {
 
         fn login_shell(&self, _distribution: Option<&str>) -> Option<String> {
             None
+        }
+
+        fn git_bash(&self) -> Option<ShellInstall> {
+            self.git_bash.clone()
+        }
+
+        fn file_exists(&self, path: &Path) -> bool {
+            self.files.iter().any(|had| had == path)
         }
     }
 
@@ -1574,6 +1884,12 @@ mod tests {
             fn login_shell(&self, _distribution: Option<&str>) -> Option<String> {
                 unreachable!("building the list never asks a distribution what it runs")
             }
+            fn git_bash(&self) -> Option<ShellInstall> {
+                None
+            }
+            fn file_exists(&self, _path: &Path) -> bool {
+                false
+            }
         }
         let machine = Arc::new(Counting(AtomicUsize::new(0)));
         let service = ConnectService::new(
@@ -1642,6 +1958,8 @@ mod tests {
             [Chosen {
                 profile: id,
                 program: Some(PathBuf::from(r"C:\Windows\system32\cmd.exe")),
+                protocol: None,
+                verify: true,
             }],
             "and the factory was handed the file rather than the name"
         );
@@ -3054,6 +3372,213 @@ mod tests {
                     unreadable: None
                 }
             );
+        }
+    }
+
+    mod drivers {
+        use crate::{RememberedDrivers, ShellProtocol, offered_drivers};
+
+        use super::*;
+
+        fn with_drivers(
+            machine: FakeMachine,
+            signatures: FakeSignatures,
+        ) -> (ConnectService, Arc<FakeFactory>, Arc<FakeSignatures>) {
+            let factory = Arc::new(FakeFactory::default());
+            let signatures = Arc::new(signatures);
+            let service = ConnectService::new(
+                Arc::clone(&factory) as Arc<dyn SessionFactory>,
+                Arc::new(machine),
+                Arc::clone(&signatures) as Arc<dyn Signatures>,
+                offered("windows").to_vec(),
+                Vec::new(),
+                Arc::new(RememberedConnections::default()),
+            )
+            .with_drivers(
+                offered_drivers("windows").to_vec(),
+                Arc::new(RememberedDrivers::default()),
+            );
+            (service, factory, signatures)
+        }
+
+        #[test]
+        fn removing_a_builtin_moves_it_to_addable_and_restoring_returns_it() {
+            let (service, _, _) = with_drivers(FakeMachine::complete(), FakeSignatures::default());
+
+            let initial = service.drivers();
+            assert!(initial.addable.is_empty());
+            assert!(initial.active.iter().any(|entry| {
+                entry.id
+                    == DriverId::Builtin {
+                        builtin: BuiltinDriver::Ssh,
+                    }
+                    && entry.available
+                    && entry.label == "SSH"
+            }));
+
+            service
+                .remove_builtin_driver(BuiltinDriver::GitBash)
+                .expect("removes builtin");
+            let after_remove = service.drivers();
+            assert!(!after_remove.active.iter().any(|entry| {
+                entry.id
+                    == DriverId::Builtin {
+                        builtin: BuiltinDriver::GitBash,
+                    }
+            }));
+            assert_eq!(after_remove.addable.len(), 1);
+            assert_eq!(
+                after_remove.addable[0].id,
+                DriverId::Builtin {
+                    builtin: BuiltinDriver::GitBash
+                }
+            );
+
+            service
+                .add_builtin_driver(BuiltinDriver::GitBash)
+                .expect("restores builtin");
+            assert!(service.drivers().addable.is_empty());
+        }
+
+        #[test]
+        fn custom_driver_rejects_duplicate_names_and_supports_crud() {
+            let mut machine = FakeMachine::complete();
+            machine.files.push(PathBuf::from(r"D:\tools\pwsh.exe"));
+            let (service, _, _) = with_drivers(machine, FakeSignatures::default());
+
+            assert!(
+                service
+                    .add_custom_driver(CustomDriver {
+                        name: "command prompt".to_owned(),
+                        program: r"D:\tools\pwsh.exe".to_owned(),
+                        protocol: ShellProtocol::Cmd,
+                    })
+                    .is_err(),
+                "cannot shadow a built-in driver name"
+            );
+
+            service
+                .add_custom_driver(CustomDriver {
+                    name: "Work Pwsh".to_owned(),
+                    program: r"D:\tools\pwsh.exe".to_owned(),
+                    protocol: ShellProtocol::PowerShell,
+                })
+                .expect("adds custom driver");
+
+            assert!(
+                service
+                    .add_custom_driver(CustomDriver {
+                        name: "work pwsh".to_owned(),
+                        program: r"D:\tools\pwsh.exe".to_owned(),
+                        protocol: ShellProtocol::PowerShell,
+                    })
+                    .is_err(),
+                "cannot duplicate a custom driver name"
+            );
+
+            service
+                .update_custom_driver(
+                    "work pwsh",
+                    CustomDriver {
+                        name: "Work Bash".to_owned(),
+                        program: r"D:\tools\pwsh.exe".to_owned(),
+                        protocol: ShellProtocol::Bash,
+                    },
+                )
+                .expect("updates custom driver");
+            assert!(service.drivers().active.iter().any(|entry| {
+                entry.id
+                    == DriverId::Custom {
+                        name: "Work Bash".to_owned(),
+                    }
+                    && entry.available
+                    && entry.protocol == Some(ShellProtocol::Bash)
+            }));
+
+            service
+                .remove_custom_driver("work bash")
+                .expect("removes custom driver");
+            assert!(
+                !service
+                    .drivers()
+                    .active
+                    .iter()
+                    .any(|entry| { matches!(entry.id, DriverId::Custom { .. }) })
+            );
+        }
+
+        #[test]
+        fn git_bash_verifies_signature_while_custom_driver_skips_verification() {
+            let mut machine = FakeMachine::complete();
+            machine.files.push(PathBuf::from(r"D:\tools\pwsh.exe"));
+            let (service, factory, signatures) = with_drivers(
+                machine,
+                FakeSignatures::saying(
+                    r"C:\Program Files\Git\bin\bash.exe",
+                    Verdict::Trusted {
+                        signer: Signer::Other {
+                            name: "Johannes Schindelin".to_owned(),
+                        },
+                    },
+                ),
+            );
+
+            service
+                .use_profile(
+                    &ProfileId::Driver {
+                        id: DriverId::Builtin {
+                            builtin: BuiltinDriver::GitBash,
+                        },
+                    },
+                    SetUp::Yes,
+                    None,
+                    &unasked(),
+                )
+                .expect("git bash starts");
+            assert_eq!(
+                *signatures.verified.lock().unwrap(),
+                vec![PathBuf::from(r"C:\Program Files\Git\bin\bash.exe")]
+            );
+
+            service
+                .add_custom_driver(CustomDriver {
+                    name: "Work Pwsh".to_owned(),
+                    program: r"D:\tools\pwsh.exe".to_owned(),
+                    protocol: ShellProtocol::PowerShell,
+                })
+                .expect("adds custom");
+            service
+                .use_profile(
+                    &ProfileId::Driver {
+                        id: DriverId::Custom {
+                            name: "Work Pwsh".to_owned(),
+                        },
+                    },
+                    SetUp::Yes,
+                    None,
+                    &unasked(),
+                )
+                .expect("custom starts without signature check");
+
+            assert_eq!(
+                signatures.verified.lock().unwrap().len(),
+                1,
+                "custom driver must skip WinVerifyTrust"
+            );
+            let opened = factory.opened.lock().unwrap();
+            assert_eq!(opened[1].protocol, Some(ShellProtocol::PowerShell));
+            assert!(!opened[1].verify);
+        }
+
+        #[test]
+        fn warning_acknowledgement_is_recorded() {
+            let (service, _, _) = with_drivers(FakeMachine::complete(), FakeSignatures::default());
+            assert!(service.drivers().warn_custom_driver_unverified);
+
+            service
+                .acknowledge_custom_driver_warning()
+                .expect("acknowledges");
+            assert!(!service.drivers().warn_custom_driver_unverified);
         }
     }
 }
